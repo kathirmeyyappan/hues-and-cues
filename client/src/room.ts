@@ -202,7 +202,7 @@ function show(s: State) {
     case 'guess':
       status.textContent = sayer + ' · Cue ' + hints.length;
       if (mine) swatch(mine.point);
-      prompt.textContent = (mine ? 'Locked in!  ' : own ? 'Your target  ·  ' : '') + progress;
+      if (!active) prompt.textContent = (mine ? 'Locked in!  ' : own ? 'Your target  ·  ' : '') + progress;
       break;
     case 'encore':
       status.textContent = own ? 'Give a second cue or reveal' : 'Waiting for ' + sayer + ' to decide';
@@ -217,16 +217,19 @@ function show(s: State) {
       if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
       else if (phase === 'reveal') prompt.textContent += '  ·  Waiting for host';
   }
-  board(s, active, (point, taken) => {
+  board(s, active, (point, conflict) => {
+    prompt.classList.toggle('warning', !!conflict);
     if (!active) return;
     if (point) swatch(point);
-    prompt.textContent = taken
-      ? 'Spot taken. Try another.'
-      : point
-        ? 'Your guess  ·  ' + progress
-        : 'Tap or drag to pick a color.';
+    let message = point ? 'Your guess  ·  ' + progress : 'Tap or drag to pick a color.';
+    if (conflict) {
+      if (settings.mode === 'standard') message = 'Spot taken. Try another.';
+      else if (conflict.name === you) message = 'This is too close to your first guess!';
+      else message = "This is too close to another player's guess!";
+    }
+    if (prompt.textContent !== message) prompt.textContent = message;
     offer('Confirm', 'guess', { point });
-    action.disabled = !point || taken;
+    action.disabled = !point || !!conflict;
   });
 }
 connect();

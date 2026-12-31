@@ -161,6 +161,9 @@ canvas,
 .cursor.taken {
   border-color: #ff4967;
 }
+.pin:has(~ .cursor.taken) {
+  z-index: 1;
+}
 .bullseye {
   background: transparent;
   outline: 3px solid var(--ink);
@@ -263,6 +266,10 @@ footer {
 }
 #prompt {
   font-size: clamp(21px, 1.8vw, 30px);
+}
+#prompt.warning {
+  font-size: clamp(18px, 1.6vw, 23px);
+  color: #ff9ca6;
 }
 #action {
   margin-left: auto;
