@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How close is close enough? · Hues and Cues Online</title>
+    <meta name="description" content="Score a color guess, tune a Gaussian and slice through a sphere in RGB space." />
+    <style>
+      :root {
+        color-scheme: dark;
+        --paper: #141321;
+        --panel: #201f33;
+        --line: #3a384e;
+        --muted: #b5b2cc;
+        --mint: #66e3c1;
+        --gold: #ffbf73;
+        --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+        --serif: Georgia, 'Times New Roman', serif;
+        font: 17px/1.7 system-ui, sans-serif;
+        color: #deddea;
+        background: var(--paper);
+      }
+      * { box-sizing: border-box; }
+      body { width: min(92%, 960px); margin: auto; }
+      header, footer, .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      header, footer {
+        padding: 22px 0;
+        color: var(--muted);
+        font: 13px/1.5 var(--mono);
+      }
+      header { border-bottom: 1px solid var(--line); }
+      footer { margin-top: 68px; border-top: 1px solid var(--line); }
+      header strong { color: #fff9eb; display: flex; align-items: center; gap: 10px; }
+      header strong::before {
+        content: '';
+        width: 25px;
+        height: 17px;
+        background: linear-gradient(90deg, #ff84a6 25%, var(--gold) 25% 50%, var(--mint) 50% 75%, #88a5ff 75%);
+      }
+      a { color: var(--mint); text-underline-offset: 4px; }
+      a:hover { color: white; }
+      :focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+      article > :is(p, h1, h2, table, .equation) {
+        width: min(100%, 710px);
+        margin-inline: auto;
+      }
+      h1, h2 {
+        color: #fff9eb;
+        font: 400 clamp(34px, 5vw, 43px)/1.09 var(--serif);
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+        margin: 64px 0 20px;
+      }
+      h1 { font-size: clamp(44px, 7vw, 66px); margin-top: 54px; }
+      h1 em, #pts { color: var(--gold); }
+      .intro { font: clamp(21px, 3vw, 25px)/1.48 var(--serif); color: #ddd8e8; }
+      p { margin: 16px 0; }
+      code, output, .num { font: 0.93em var(--mono); color: var(--mint); }
+      .equation {
+        font: 1.35rem/1.6 var(--serif);
+        text-align: center;
+        padding: 14px;
+        background: #1b1a2c;
+        border-left: 2px solid var(--mint);
+      }
+      figure { margin: 34px 0; }
+      .lab {
+        font-size: 15px;
+        background: var(--panel);
+        border: 1px solid #44415b;
+        border-radius: 14px;
+        padding: clamp(16px, 3vw, 28px);
+      }
+      .bar { margin-bottom: 20px; }
+      .bar b, .stats dt {
+        font: 600 12px/1.4 var(--mono);
+        text-transform: uppercase;
+        letter-spacing: .08em;
+        color: var(--muted);
+      }
+      button {
+        font: 500 14px system-ui;
+        color: var(--mint);
+        border: 0;
+        background: none;
+        padding: 5px 0 5px 8px;
+      }
+      button:hover { text-decoration: underline; }
+      input, button { cursor: pointer; }
+      .split {
+        display: grid;
+        grid-template-columns: 1.6fr 1fr;
+        gap: clamp(24px, 4vw, 46px);
+        align-items: center;
+      }
+      .split > * { min-width: 0; }
+      .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 22px; }
+      label { display: block; font-weight: 550; }
+      .pair span { display: block; font: 13px var(--mono); letter-spacing: .03em; color: var(--muted); }
+      input[type=color] {
+        display: block;
+        width: 100%;
+        height: 67px;
+        background: none;
+        padding: 0;
+        margin: 6px 0 8px;
+        border: none;
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      input::-webkit-color-swatch-wrapper { padding: 0; }
+      input::-webkit-color-swatch { border: none; }
+      input[type=range] {
+        display: block;
+        width: 100%;
+        margin: 6px 0;
+        height: 26px;
+        accent-color: var(--mint);
+      }
+      .hint, figcaption { color: var(--muted); font: 14px/1.6 system-ui; }
+      figcaption { margin: 12px auto 0; width: min(100%, 710px); }
+      .hint { margin: 0; }
+      svg, canvas { width: 100%; display: block; }
+      svg { fill: var(--muted); font: 15px var(--mono); overflow: visible; }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        text-align: center;
+        margin: 22px 0 0;
+        border-top: 1px solid var(--line);
+        padding-top: 20px;
+      }
+      .stats div + div { border-left: 1px solid var(--line); }
+      dd { font: 500 28px/1.3 var(--mono); margin: 6px 0 0; }
+      table {
+        font: 15px/1.5 var(--mono);
+        text-align: right;
+        border-collapse: collapse;
+        margin: 26px 0;
+      }
+      th, td { border-bottom: 1px solid var(--line); padding: 10px 14px; }
+      th { color: var(--muted); font-weight: normal; }
+      tr > :first-child { text-align: left; }
+      tr > :nth-child(3) { background: #66e3c110; color: var(--mint); }
+      canvas { border-radius: 6px; }
+      h3 { width: min(100%, 710px); margin: 36px auto 0; color: #fff9eb; }
+      .detail, .ruler { position: relative; margin-bottom: 6px; }
+      .ruler {
+        height: 22px;
+        margin-top: 20px;
+        background: linear-gradient(90deg, #39374d 41.176%, #347363 41.176% 58.824%, #39374d 58.824%);
+        border-radius: 4px;
+      }
+      #greenStep, #stepLine {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        height: 2px;
+        background: white;
+        box-shadow: 0 0 2px #141321;
+        transform: translateY(-50%);
+      }
+      #greenStep::before, #greenStep::after, #stepLine::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 100%;
+        width: 12px;
+        height: 12px;
+        transform: translate(-50%, -50%);
+        background: var(--gold);
+        border: 2px solid var(--paper);
+        border-radius: 50%;
+      }
+      #greenStep::before { left: 0; background: var(--panel); border-color: white; }
+      #vectors { white-space: pre; margin: 18px 0 10px; line-height: 1.6; }
+      #verdict { min-height: 3.2em; color: var(--gold); }
+      .slice select {
+        background: var(--paper);
+        color: inherit;
+        border: 1px solid #565270;
+        border-radius: 5px;
+        padding: 6px;
+        font: inherit;
+      }
+      .slice .row + .row { margin-top: 16px; }
+      .slice .hint { margin-top: 14px; }
+      @media (max-width: 730px) {
+        body { width: 90%; }
+        header, footer { font-size: 11px; }
+        header span { display: none; }
+        h1 { margin-top: 34px; }
+        h2 { margin-top: 46px; }
+        .split { grid-template-columns: 1fr; gap: 14px; }
+        .pair { margin-bottom: 14px; }
+        .pair label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+        .pair span { font-size: 11px; }
+        input[type=color] { order: 1; height: 46px; margin-bottom: 0; }
+        .stats dt, .bar b { font-size: 10px; letter-spacing: .03em; }
+        dd { font-size: 21px; }
+        .stats { margin-top: 16px; padding-top: 14px; }
+        .bar { margin-bottom: 10px; }
+        th, td { font-size: 13px; padding: 8px 4px; }
+        .equation { font-size: 1.15rem; padding-inline: 4px; }
+        svg { font-size: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header id="top">
+      <strong>Hues and Cues Online</strong>
+      <span>Party mode / Game design</span>
+      <a href="#calculator">Calculator ↓</a>
+    </header>
+    <main>
+      <article>
+        <h1>How close is <em>close enough?</em></h1>
+        <p class="intro">
+          The cue is “apricot.” You pick a slightly darker orange than the one I had in mind.
+          How many points should you get? And did I give a good enough cue to earn any myself?
+        </p>
+        <p>
+          In Party mode, you can earn up to 100 points for a guess. As the sayer, I get 50 points
+          for each player who scores at least 50. Try moving the radius from 64 to 48 below.
+          Your guess stays the same, but my bonus disappears.
+        </p>
+
+        <figure id="calculator">
+          <div class="lab">
+            <div class="bar row">
+              <b>01 / Score a guess</b>
+              <button id="reset">Reset example</button>
+            </div>
+            <div class="split">
+              <svg viewBox="0 0 500 277" role="img" aria-labelledby="chartTitle chartDesc">
+                <title id="chartTitle">Guess score by RGB distance</title>
+                <desc id="chartDesc"></desc>
+                <defs>
+                  <linearGradient id="wash" x2="0" y2="1">
+                    <stop stop-color="#66e3c1" stop-opacity=".24" />
+                    <stop offset="1" stop-color="#66e3c1" stop-opacity=".01" />
+                  </linearGradient>
+                </defs>
+                <path stroke="#45415e" fill="none" d="M48 24H474M48 117H474M48 210H474M48 24V210" />
+                <g text-anchor="end">
+                  <text x="37" y="30">100</text>
+                  <text x="37" y="123">50</text>
+                  <text x="37" y="216">0</text>
+                </g>
+                <g id="ticks" text-anchor="middle" transform="translate(48 236)">
+                  <text x="0"></text><text x="106.5"></text><text x="213"></text>
+                  <text x="319.5"></text><text x="426"></text>
+                </g>
+                <text x="261" y="269" text-anchor="middle">RGB distance</text>
+                <path id="area" fill="url(#wash)" />
+                <path id="guide" fill="none" stroke="#b5b2cc" stroke-dasharray="5 5" stroke-width="1.5" />
+                <path id="curve" fill="none" stroke="#66e3c1" stroke-width="3.5" />
+                <circle id="half" cy="117" r="5" fill="#201f33" stroke="#66e3c1" stroke-width="3" />
+                <circle id="dot" r="8" fill="#ffbf73" stroke="#201f33" stroke-width="3" />
+              </svg>
+              <div>
+                <div class="pair">
+                  <label>Target <input id="target" type="color" value="#ffad47" /><span id="targetHex"></span></label>
+                  <label>Guess <input id="guess" type="color" value="#e4813f" /><span id="guessHex"></span></label>
+                </div>
+                <div class="row">
+                  <label for="radius">50-point radius</label>
+                  <output id="value" for="radius"></output>
+                </div>
+                <input type="range" min="25" max="120" id="radius" value="64" />
+                <p class="hint">Gaussian width <span class="num" id="sigma"></span></p>
+              </div>
+            </div>
+            <dl class="stats" aria-live="polite">
+              <div><dt>Distance</dt><dd id="distance"></dd></div>
+              <div><dt>Your score</dt><dd id="pts"></dd></div>
+              <div><dt>Sayer bonus</dt><dd id="bonus"></dd></div>
+            </dl>
+          </div>
+          <figcaption>
+            Pick either swatch to change its color. The gold dot marks your guess.
+            The hollow circle marks the distance where the curve crosses 50 points.
+          </figcaption>
+        </figure>
+        <h2>Start with the bonus</h2>
+        <p>
+          Our two oranges differ by 27 red, 44 green and 8 blue. Treat each channel as an axis
+          running from 0 to 255. The straight-line distance between the colors is
+          <code>√(27² + 44² + 8²) ≈ 52.2</code>. The longest possible trip across this cube,
+          from black to white, is <code>255√3 ≈ 441.7</code>.
+        </p>
+        <p>
+          To turn distance into points, we use a Gaussian. Its flat top forgives tiny slips
+          of the finger. Farther out, a small improvement in your guess can earn you quite a few points.
+          With <i>d</i> for distance and <i>σ</i> for width, the curve is
+        </p>
+        <div class="equation">S(d) = 100 exp(−d² / 2σ²)</div>
+        <p>
+          Choosing a width is easier if we ask a question about the game. How far away can
+          you land and still earn me a bonus? Call the distance at exactly 50 points <i>r</i>.
+          Set <i>S(r) = 50</i>, divide both sides by 100 and take the natural log.
+        </p>
+        <div class="equation">σ = r / √(2 ln 2) &nbsp;≈&nbsp; 0.8493 r</div>
+        <p>
+          We picked <strong>r = 64</strong> as a starting point. That allows roughly a quarter
+          of one channel’s range, or about 37 units per channel if each is off by the same amount.
+          It gives <strong>σ ≈ 54.36</strong>. We still need playtests to tell us whether that feels fair.
+        </p>
+        <p>
+          Substituting for σ gives a handy scoring rule,
+          <code>round(100 × 2<sup>−(d/r)²</sup>)</code>. Double the distance from
+          <i>r</i> to <i>2r</i> and 50 points fall to just 6. Here’s what happens when we
+          score the same guesses three ways.
+        </p>
+        <table aria-label="Points at three different half-score radii">
+          <thead>
+            <tr><th>Distance</th><th>r = 48</th><th>r = 64</th><th>r = 80</th></tr>
+          </thead>
+          <tbody id="examples"></tbody>
+        </table>
+        <p>
+          There’s a small wrinkle at the cutoff. The game rounds first, so a raw 49.6 becomes 50
+          and earns the bonus. At the default radius that pushes the effective boundary out to
+          about 64.46 units. If you guess twice, only your better score counts. A 44 followed
+          by a 63 earns you 63 and me 50.
+        </p>
+
+        <h2>Why does a sphere look like that?</h2>
+        <p>
+          Lock in a guess and you claim every color less than 18 RGB units away. That gives you
+          a ball in RGB space. On the board you get a tilted, sometimes very long smudge.
+          Where did the stretch come from?
+        </p>
+        <p>
+          To put a point from the RGB cube on a flat screen, we use hue, saturation and
+          lightness (HSL). Hue goes across the board, lightness goes up, and a slider
+          selects the saturation. The catch is that a centimeter on the board can mean
+          very different distances in the cube.
+        </p>
+        <p>
+          Picture the gray diagonal from black to white, where <i>R = G = B</i>.
+          Hold lightness and saturation fixed and sweep through the hues. You trace a
+          six-sided loop around that diagonal. Lower the saturation and the loop shrinks.
+          The board unrolls every loop to the same width. On a smaller loop, 18 RGB units
+          take you farther around, so the lock stretches sideways.
+        </p>
+
+        <figure>
+          <div class="lab" id="stretch">
+            <div class="bar row">
+              <b>02 / The same hue step</b>
+              <button>Reset step</button>
+            </div>
+            <div class="split">
+              <div>
+                <div class="detail">
+                  <canvas id="zoom" width="720" height="384" role="img" aria-label="A close-up of the lock from red to yellow"></canvas>
+                  <span id="stepLine"></span>
+                </div>
+                <div class="row hint"><span>0° red</span><span>Hue →</span><span>60° yellow</span></div>
+                <div class="ruler" aria-hidden="true"><span id="greenStep"></span></div>
+                <div class="row hint"><span>G = 0</span><span>Green channel</span><span>204</span></div>
+              </div>
+              <div>
+                <div class="row">
+                  <label for="chroma">Both saturations</label>
+                  <output id="percent" for="chroma"></output>
+                </div>
+                <input id="chroma" type="range" min="0" max="100" value="90" />
+                <div class="row">
+                  <label for="step">Hue step</label>
+                  <output id="degrees" for="step"></output>
+                </div>
+                <input id="step" type="range" min="1" max="29" value="10" />
+                <div id="vectors" class="num"></div>
+                <p class="hint" id="verdict" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            A close-up of the board from 32% to 48% lightness. The white ring marks the lock center.
+            The gold dot marks a second guess. Below, the mint band extends 18 units to either side
+            of the center on the green axis. Slide saturation from 90% to 30% and watch the two dots.
+          </figcaption>
+        </figure>
+        <p>
+          Both guesses stay at 40% lightness. The first has hue 30°, halfway between red and
+          yellow. Over this part of the hue scale, only the green channel changes as you move
+          right. If <i>s</i> is saturation between 0 and 1, the green channel spans
+          <code>2 × 255 × 0.4 × s = 204s</code> units across 60°. That gives us an exact
+          conversion for a horizontal move within this sector.
+        </p>
+        <div class="equation">d = |ΔG| = 3.4 s |Δh°|</div>
+        <p>
+          At 90% saturation, moving 10° costs 30.6 RGB units. At 30%, it costs only 10.2.
+          The same move now lands inside the lock. To reach the 18-unit boundary, you have
+          to move <strong>17.6° instead of 5.9°</strong>. That’s the threefold stretch you
+          just saw. As saturation approaches zero every hue on this row converges to the same gray.
+        </p>
+        <h3>Where the tilt comes from</h3>
+        <p>
+          Moving up changes lightness, which moves all three channels here. Moving right
+          changes green. A little of one move can cancel part of the other. That’s why the
+          lock reaches farther along one diagonal than along the other.
+        </p>
+        <p>
+          Let <i>f(h, l)</i> convert a board position to RGB at a fixed saturation.
+          Its Jacobian <i>J</i> has two columns, the RGB rates of change when you move
+          right and up. Near the center of a lock on this slice, a small board offset
+          <i>u</i> changes the RGB vector by approximately <i>Ju</i>. In that linear approximation,
+          the lock covers all offsets satisfying
+        </p>
+        <div class="equation">‖J u‖² = uᵀ Jᵀ J u &lt; 18²</div>
+        <p>
+          When those columns are independent, this describes an ellipse. In board coordinates
+          measured in pixels, its semiaxes have lengths <i>18 / √λ</i> for the two eigenvalues
+          of <i>JᵀJ</i>. The direction with the least RGB change per pixel gets the longest axis.
+          The dot product of the columns gives the off-diagonal term that tilts the ellipse.
+          Across a larger patch the rates themselves change, so the outline can bend or kink
+          at a hue boundary.
+        </p>
+
+        <h2>Sliding past a fixed guess</h2>
+        <p>
+          The previous experiment changed both colors together. During a game, the first
+          guess stays put. The saturation slider moves only the surface you’re looking at.
+          If that surface misses the ball entirely, the dark patch vanishes even though
+          the pin is still there.
+        </p>
+        <figure>
+          <div class="lab slice" id="slices">
+            <div class="bar row">
+              <b>03 / Slice through a lock</b>
+              <button id="restore">Reset slice</button>
+            </div>
+            <div class="split">
+              <canvas id="map" width="720" height="384" role="img" aria-label="Hue and lightness map with a locked guess"></canvas>
+              <div>
+                <div class="row">
+                  <label for="pin">Locked guess</label>
+                  <select id="pin">
+                    <option value="lime">Lime · 50%</option>
+                    <option value="gray">Gray · 0%</option>
+                    <option value="red">Red · 90%</option>
+                  </select>
+                </div>
+                <div class="row">
+                  <label for="sat">Saturation</label>
+                  <output id="slice" for="sat"></output>
+                </div>
+                <input id="sat" type="range" min="0" max="100" value="50" />
+                <div class="row">
+                  <label for="size">Lock radius</label>
+                  <output id="bubble" for="size"></output>
+                </div>
+                <input type="range" min="5" max="48" id="size" value="18" />
+                <p class="hint" id="boundary"></p>
+              </div>
+            </div>
+          </div>
+          <figcaption>
+            The dark patch shows which colors on the current slice are taken. Leave the lime pin at
+            50%, slide the board to 70%, then increase the lock radius until the patch reappears.
+          </figcaption>
+        </figure>
+        <p>
+          To draw the actual patch, we convert each pixel at the current saturation to RGB,
+          keeping the fractional channel values. We shade the pixels inside the ball and
+          soften the edge. The server checks the exact distance when you confirm.
+        </p>
+        <p>
+          Switch the locked guess to gray. At zero saturation, every hue along a row becomes
+          the same gray, so the lock covers the entire row. Now try red. Its lock shows up on
+          both edges because hue wraps around.
+        </p>
+        <p>
+          The two radii do different jobs. The 18-unit lock controls how much space the first
+          player claims. The 64-unit scoring radius controls how quickly points fall away from
+          the target. With the defaults, even a perfect first guess leaves a 95-point guess
+          available right at the edge of its lock.
+        </p>
+
+        <h2>What would change our minds?</h2>
+        <p>
+          In a playtest, I’d show players the target beside their guess and ask whether it
+          felt close enough for the sayer to earn a bonus. I’d hide the scores until they
+          answered. Then I’d rescore those same pairs at 48, 64 and 80 and see which radius
+          agreed with the most votes.
+        </p>
+        <p>
+          I’d also separate dark colors, grays and bright yellows. Equal RGB distances can
+          look very different. If one group consistently feels unfair, I’d compare RGB with
+          a perceptual color space like OKLab before widening the curve for everyone.
+          For the lock radius, I’d count how often people on phones have to move a guess
+          they thought was clear. The game log saves totals, so both tests need a separate sample.
+        </p>
+      </article>
+    </main>
+    <footer>
+      <a href="https://github.com/kathirmeyyappan/hues-and-cues/blob/main/server/game.py">Scoring code ↗</a>
+      <a href="#calculator">Back to calculator ↑</a>
+    </footer>
+    <script>
+      const el = (id) => document.getElementById(id);
+      const score = (d, r) => 100 * 2 ** -((d / r) ** 2);
+      const points = (d, r) => Math.round(score(d, r));
+
+      function swatch(id) {
+        const hex = el(id).value;
+        el(id + 'Hex').textContent = hex.toUpperCase();
+        return hex.slice(1).match(/../g).map((pair) => parseInt(pair, 16));
+      }
+
+      function drawCurve() {
+        const r = +el('radius').value;
+        const target = swatch('target');
+        const guess = swatch('guess');
+        const d = Math.hypot(...target.map((channel, i) => channel - guess[i]));
+        const total = points(d, r);
+        el('value').value = r;
+        el('sigma').textContent = 'σ ≈ ' + (r / Math.sqrt(2 * Math.log(2))).toFixed(2);
+        el('distance').textContent = d.toFixed(1);
+        el('pts').textContent = total;
+        el('bonus').textContent = total >= 50 ? '+50' : '0';
+        el('chartDesc').textContent = 'At distance ' + d.toFixed(1) + ' you score ' + total + ' points.';
+
+        const max = Math.max(192, Math.ceil(Math.max(d, 2 * r) / 64) * 64);
+        const x = (distance) => 48 + (426 * distance) / max;
+        const y = (distance) => 210 - 1.86 * score(distance, r);
+        document.querySelectorAll('#ticks text').forEach((tick, i) => (tick.textContent = (i * max) / 4));
+        const curve = Array.from({ length: max + 1 }, (_, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(i)).join(' ');
+        el('curve').setAttribute('d', curve);
+        el('area').setAttribute('d', curve + ' V210H48Z');
+        el('guide').setAttribute('d', 'M48 117H' + x(r) + 'V210');
+        el('half').setAttribute('cx', x(r));
+        el('dot').setAttribute('cx', x(d));
+        el('dot').setAttribute('cy', y(d));
+        describeLock();
+      }
+
+      function describeLock() {
+        const atEdge = points(+el('size').value, +el('radius').value);
+        el('boundary').textContent =
+          'If the pin is on target, a guess at the lock boundary scores ' + atEdge + ' points with the curve above.';
+      }
+
+      const pins = {
+        lime: { h: 0.26, l: 0.6, s: 0.5 },
+        gray: { h: 0.5, l: 0.5, s: 0 },
+        red: { h: 0.008, l: 0.5, s: 0.9 },
+      };
+      function hue(h) {
+        return [0, 8, 4].map((n) => {
+          const k = (n + 12 * h) % 12;
+          return -Math.max(-1, Math.min(k - 3, 9 - k, 1));
+        });
+      }
+      function rgb(pin) {
+        return hue(pin.h).map((c) => 255 * (pin.l + pin.s * Math.min(pin.l, 1 - pin.l) * c));
+      }
+
+      function paint(map, pin, saturation, radius, hueSpan = 1, bottom = 0, top = 1) {
+        const ctx = map.getContext('2d');
+        const { width, height } = map;
+        const image = ctx.createImageData(width, height);
+        const hues = Array.from({ length: width }, (_, x) => hue((x * hueSpan) / (width - 1)));
+        const locked = rgb(pin);
+        for (let y = 0; y < height; y++) {
+          const l = top - ((top - bottom) * y) / (height - 1);
+          const a = 255 * saturation * Math.min(l, 1 - l);
+          for (let x = 0; x < width; x++) {
+            const c = hues[x];
+            const r = 255 * l + a * c[0], g = 255 * l + a * c[1], b = 255 * l + a * c[2];
+            const d = Math.sqrt((r - locked[0]) ** 2 + (g - locked[1]) ** 2 + (b - locked[2]) ** 2);
+            const t = Math.max(0, Math.min(1, (radius + 2.5 - d) / 5));
+            const shade = 1 - 0.4 * t * t * (3 - 2 * t);
+            const i = 4 * (y * width + x);
+            image.data[i] = r * shade;
+            image.data[i + 1] = g * shade;
+            image.data[i + 2] = b * shade;
+            image.data[i + 3] = 255;
+          }
+        }
+        ctx.putImageData(image, 0, 0);
+        ctx.beginPath();
+        ctx.arc((pin.h / hueSpan) * width, ((top - pin.l) / (top - bottom)) * height, 10, 0, 2 * Math.PI);
+        ctx.fillStyle = 'rgb(' + locked.join(',') + ')';
+        ctx.fill();
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#141321';
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'white';
+        ctx.stroke();
+      }
+
+      function drawStretch() {
+        const s = +el('chroma').value / 100;
+        const step = +el('step').value;
+        const pin = { h: 30 / 360, l: 0.4, s };
+        const guess = { ...pin, h: (30 + step) / 360 };
+        const d = 3.4 * s * step;
+        const vector = (p) => '(' + rgb(p).map((v) => v.toFixed(1)).join(', ') + ')';
+        paint(el('zoom'), pin, s, 18, 1 / 6, 0.32, 0.48);
+        el('percent').value = el('chroma').value + '%';
+        el('degrees').value = step + '°';
+        el('stepLine').style.width = (100 * step) / 60 + '%';
+        el('greenStep').style.width = (100 * d) / 204 + '%';
+        el('vectors').textContent = 'Pin   ' + vector(pin) + '\nGuess ' + vector(guess);
+        el('verdict').textContent = d.toFixed(2) + ' RGB units · ' + (d < 18 ? 'Inside the lock' : 'Free to guess');
+      }
+
+      el('pin').oninput = () => {
+        el('sat').value = 100 * pins[el('pin').value].s;
+      };
+
+      function drawSlice() {
+        const radius = +el('size').value;
+        el('slice').value = el('sat').value + '%';
+        el('bubble').value = radius;
+        paint(el('map'), pins[el('pin').value], +el('sat').value / 100, radius);
+        describeLock();
+      }
+
+      for (const d of [0, 18, 32, 48, 64, 96, 128, 180]) {
+        const row = el('examples').insertRow();
+        for (const n of [d, ...[48, 64, 80].map((r) => points(d, r))]) row.insertCell().textContent = n;
+      }
+      for (const [id, draw] of Object.entries({ calculator: drawCurve, stretch: drawStretch, slices: drawSlice })) {
+        const lab = el(id);
+        lab.oninput = draw;
+        lab.querySelector('button').onclick = () => {
+          if (id === 'slices') el('pin').selectedIndex = 0;
+          for (const input of lab.querySelectorAll('input')) input.value = input.defaultValue;
+          draw();
+        };
+        draw();
+      }
+    </script>
+  </body>
+</html>

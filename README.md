@@ -51,7 +51,9 @@ Use the HTTPS address printed for `join`. Publish the contents of `client/dist` 
 
 **Standard** uses an original 30 × 16 palette. Each locked square earns 3 for a match, 2 for a neighbor, 1 for the next ring, or 0. Diagonals count. Both guesses score. The sayer earns one per guess inside the 3 × 3 frame.
 
-**Party** covers sRGB with a hue and lightness plane and a saturation slider. Drag or use arrows to aim. Numbered pins use the same IDs on the map, slider and scoreboard. Hover a name to bring its guesses forward. Shading shows the slice of each reserved RGB sphere. Your better guess scores 0–100. Each player earning at least 50 gives the sayer 50 once. Open [the interactive scoring notes](docs/party.html) in a browser to experiment with the curve, see the geometry and compare tuning options. The server uses `HALF_SCORE = 64` and `RADIUS = 18` in `server/game.py`.
+**Party** covers sRGB with a hue and lightness plane and a saturation slider. Drag or use arrows to aim. Numbered pins use the same IDs on the map, slider and scoreboard. Hover a name to bring its guesses forward. Shading shows the slice of each reserved RGB sphere. Your better guess scores 0–100. Each player earning at least 50 gives the sayer 50 once. The server uses `HALF_SCORE = 64` and `RADIUS = 18` in `server/game.py`.
+
+[How close is close enough?](https://kathirm.com/hues-and-cues/party.html) lets you score a pair of colors, tune the Gaussian and move through a locked guess one saturation slice at a time. You can also open [the standalone HTML](client/public/party.html) offline.
 
 ## History and checks
 
