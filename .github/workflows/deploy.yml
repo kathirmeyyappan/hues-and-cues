@@ -1,0 +1,64 @@
+name: Check and deploy
+on:
+  pull_request:
+    paths-ignore: ['**.md', screenshots/**]
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', screenshots/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: pip install -r requirements.txt
+      - run: npm ci && npm run build
+        working-directory: client
+      - run: |
+          python -c "import app, room"
+          python -m unittest discover -s tests
+        env:
+          PYTHONPATH: server
+      - name: Deploy room server and build launcher
+        if: github.ref == 'refs/heads/main'
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          modal deploy server/app.py
+          url=$(python -c "import modal; print(modal.Function.from_name('hues-and-cues', 'join').get_web_url())")
+          [[ "$url" == https://* ]]
+          VITE_JOIN_URL="$url" npm --prefix client run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: client/dist
+  pages:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy

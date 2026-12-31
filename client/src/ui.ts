@@ -1,0 +1,29 @@
+import '@fontsource/press-start-2p/latin-400.css';
+import '@fontsource/vt323/latin-400.css';
+import './style.css';
+
+export const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+export const button = (id: string) => $<HTMLButtonElement>('#' + id);
+export const input = (id: string) => $<HTMLInputElement>('#' + id);
+
+const dialog = document.createElement('dialog');
+dialog.className = 'panel';
+dialog.innerHTML = `
+<button class="close" aria-label="Close">×</button>
+<h2>How to play</h2>
+<p>Gather at least two players. Observers can host and watch without taking turns.</p>
+<h3>Say it</h3>
+<p>Pick one of four colors and give a one-word cue in 60 seconds. Avoid basic color names, coordinates and pointing. Only you can see the target.</p>
+<h3>Find it</h3>
+<p>Tap or drag, then confirm within 45 seconds. Everyone guesses at once. Locked guesses are visible and reserve their spots. The sayer can reveal now or give a two-word cue for another guess.</p>
+<h3>Standard</h3>
+<p>Score 3 for an exact match, 2 inside the frame and 1 just outside it, including corners. Both guesses count. The sayer gets 1 per guess worth 2 or 3.</p>
+<h3>Party</h3>
+<p>Move across for hue, up for lightness. Slide saturation from gray to vivid. The shaded areas are taken on this slice. Your best guess earns 0–100 by RGB distance. Each player scoring 50+ earns the sayer 50.</p>
+<p>After everyone has taken the same number of turns as sayer, highest total wins. Ties share the win.</p>`;
+document.body.append(dialog);
+$('.close').onclick = () => dialog.close();
+$('.help').onclick = () => dialog.showModal();
+dialog.onclick = (e) => {
+  if (e.target === dialog && !dialog.matches(':hover')) dialog.close();
+};

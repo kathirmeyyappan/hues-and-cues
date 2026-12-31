@@ -1,0 +1,232 @@
+import { $, button, input } from './ui';
+import { board, color, highlight } from './board';
+import { type State, type Point, numberOf } from './state';
+import './room.css';
+
+const params = new URLSearchParams(location.search);
+const hash = new URLSearchParams(location.hash.slice(1));
+const room = params.get('room')!;
+const homeKey = 'home:' + room;
+if (hash.has('home')) sessionStorage.setItem(homeKey, hash.get('home')!);
+const home = new URL(sessionStorage.getItem(homeKey) ?? './', location.href);
+if (!['https:', 'http:'].includes(home.protocol)) throw Error('Invalid home link');
+$<HTMLAnchorElement>('.leave').href = home.href;
+home.searchParams.set('room', room);
+params.delete('modal_session_token');
+history.replaceState(null, '', '?' + params);
+const secret = (sessionStorage.tabKey ??= Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
+const notice = $('#notice');
+let timer = 0,
+  deadline = 0;
+function toast(text: string, keep = false) {
+  clearTimeout(timer);
+  notice.textContent = text;
+  if (!keep) timer = window.setTimeout(() => (notice.textContent = ''), 2600);
+}
+button('share').onclick = button('invite').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(home.href);
+    toast('Invite link copied!');
+  } catch {
+    prompt('Invite link', home.href);
+  }
+};
+function tick() {
+  const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+  $('#clock').textContent = deadline ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : '';
+  $('#clock').classList.toggle('low', left <= 10);
+}
+setInterval(tick, 200);
+
+let socket: WebSocket, state: State;
+function send(type: string, body: object = {}) {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type, step: state.step, ...body }));
+}
+function connect() {
+  const url = new URL('/ws', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.search = params.toString();
+  socket = new WebSocket(url);
+  socket.onopen = () => socket.send(JSON.stringify({ key: secret, ticket: hash.get('ticket') }));
+  socket.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.fatal) {
+      socket.onclose = null;
+      $('#game').hidden = true;
+      return toast(data.fatal + ' Use Home to rejoin.', true);
+    }
+    if (data.error) return toast(data.error);
+    if (!state || data.step !== state.step || notice.textContent === 'Reconnecting…') toast('');
+    show(data);
+  };
+  socket.onclose = (e) => {
+    if (e.code === 4001) {
+      $('#game').hidden = true;
+      return toast('Room opened in another tab.', true);
+    }
+    toast('Reconnecting…', true);
+    setTimeout(connect, 1800);
+  };
+}
+
+function element(tag: string, text: string, cls = '') {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = cls;
+  return el;
+}
+function scores(s: State, publicTarget: boolean) {
+  const sorted = [...s.players].sort((a, b) => b.score - a.score);
+  $('#count').textContent = String(sorted.length);
+  $('#players').replaceChildren(
+    ...sorted.map((p) => {
+      const row = document.createElement('li');
+      row.onpointerenter = () => highlight(p.name);
+      row.onpointerleave = () => highlight(null);
+      const details = element('div', '');
+      details.append(element('span', p.name, 'name'));
+      if (p.name === s.you) row.className = 'me';
+      const label = p.name === s.sayer ? 'Sayer' : p.name === s.host ? 'Host' : p.name === s.you ? 'You' : '';
+      const guesses = s.guesses.filter((g) => g.name === p.name);
+      const line = element('div', p.online ? label : 'Away', 'label');
+      for (const g of guesses) {
+        const sample = element('span', '', 'sample');
+        sample.style.background = color(g.point);
+        sample.title = 'Guess ' + g.pass + (g.points !== null ? ' · ' + g.points + ' pts' : '');
+        line.append(sample);
+        if (g.points !== null) line.append(String(g.points));
+      }
+      if (line.textContent || line.children.length) details.append(line);
+      row.append(element('span', String(numberOf(s, p.name)), 'badge'), details);
+      if (publicTarget) row.append(element('span', '+' + p.gained, 'gain'));
+      row.append(element('b', String(p.score)));
+      return row;
+    }),
+  );
+  $('#audience').textContent = s.watching + ' watching' + (!s.host ? ' · Observer host' : '');
+  return sorted.filter((p) => p.score === sorted[0].score).map((p) => p.name);
+}
+
+let selected = -1;
+const say = $<HTMLFormElement>('#say'),
+  cue = input('cue');
+say.onsubmit = (e) => {
+  e.preventDefault();
+  send('hint', { text: cue.value, index: selected });
+};
+button('skip').onclick = () => send('reveal');
+function compose(s: State) {
+  const first = s.phase === 'choose';
+  selected = -1;
+  cue.value = '';
+  $('#say h2').textContent = first ? 'Choose a color' : 'One more cue?';
+  cue.placeholder = first ? 'One-word cue' : 'Two-word cue';
+  button('skip').hidden = first;
+  button('send').disabled = first;
+  $('#choices').replaceChildren(
+    ...s.choices.map((pt, i) => {
+      const el = element('button', '', 'choice') as HTMLButtonElement;
+      el.type = 'button';
+      el.ariaLabel = 'Color ' + (i + 1);
+      el.style.background = color(pt);
+      el.onclick = () => {
+        selected = i;
+        for (const b of document.querySelectorAll('.choice')) b.ariaPressed = String(el === b);
+        button('send').disabled = false;
+        cue.focus();
+      };
+      return el;
+    }),
+  );
+}
+
+const action = button('action');
+function show(s: State) {
+  const next = state?.step !== s.step;
+  state = s;
+  const { phase, you, sayer, settings, hints, guesses, players } = s;
+  $('#game').classList.toggle('finished', phase === 'finished');
+  const publicTarget = phase === 'reveal' || phase === 'finished';
+  const own = !!you && you === sayer;
+  const mine = guesses.find((g) => g.name === you && g.pass === hints.length);
+  const active = phase === 'guess' && !!you && !own && !mine;
+  const done = guesses.filter((g) => g.pass === hints.length).length;
+  const progress = done + ' of ' + (players.length - 1) + ' locked in';
+  const winners = scores(s, publicTarget);
+  deadline = s.remaining ? performance.now() + s.remaining * 1000 : 0;
+  tick();
+  $('#game').hidden = false;
+  $('#code').textContent = $('#lobby h2').textContent = room;
+  $('#mode').textContent = settings.mode;
+  $('#turn').textContent = s.turn
+    ? 'Turn ' + s.turn + ' / ' + players.length * settings.rounds
+    : settings.rounds + ' turn' + (settings.rounds === 1 ? '' : 's') + ' each';
+  $('#role').textContent = you ?? 'Observer';
+  $('#lobby').hidden = phase !== 'lobby';
+  say.hidden = !(own && (phase === 'choose' || phase === 'encore'));
+  if (!say.hidden && next) compose(s);
+  $('#hints').textContent = hints.join('  ·  ');
+  const status = $('#status'),
+    prompt = $('#prompt'),
+    chip = $('#chip');
+  chip.hidden = action.hidden = true;
+  action.disabled = false;
+  function swatch(pt: Point) {
+    chip.hidden = false;
+    chip.style.background = color(pt);
+  }
+  function offer(label: string, type: string, body: object = {}) {
+    action.textContent = label;
+    action.hidden = false;
+    action.onclick = () => send(type, body);
+  }
+  if (s.target) swatch(s.target);
+  switch (phase) {
+    case 'lobby':
+      status.textContent = 'Waiting for players';
+      prompt.textContent =
+        players.length < 2
+          ? 'You need at least two players.'
+          : s.hosting
+            ? 'Everyone here?'
+            : 'Waiting for the host to start.';
+      if (s.hosting) {
+        offer('Start game', 'start');
+        action.disabled = players.length < 2;
+      }
+      break;
+    case 'choose':
+      status.textContent = own ? 'You’re the sayer' : 'Waiting for ' + sayer + ' to pick a color';
+      prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
+      break;
+    case 'guess':
+      status.textContent = sayer + ' · Cue ' + hints.length;
+      if (mine) swatch(mine.point);
+      prompt.textContent = (mine ? 'Locked in!  ' : own ? 'Your target  ·  ' : '') + progress;
+      break;
+    case 'encore':
+      status.textContent = own ? 'Give a second cue or reveal' : 'Waiting for ' + sayer + ' to decide';
+      prompt.textContent = own ? 'Your target  ·  ' + progress : 'There may be a second guess.';
+      break;
+    default:
+      status.textContent =
+        phase === 'finished' ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!') : 'Color revealed';
+      prompt.textContent = s.target
+        ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
+        : 'Time ran out. No points this turn.';
+      if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
+      else if (phase === 'reveal') prompt.textContent += '  ·  Waiting for host';
+  }
+  board(s, active, (point, taken) => {
+    if (!active) return;
+    if (point) swatch(point);
+    prompt.textContent = taken
+      ? 'Spot taken. Try another.'
+      : point
+        ? 'Your guess  ·  ' + progress
+        : 'Tap or drag to pick a color.';
+    offer('Confirm', 'guess', { point });
+    action.disabled = !point || taken;
+  });
+}
+connect();

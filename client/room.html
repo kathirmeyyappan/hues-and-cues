@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1a143b" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Hues and Cues Online</title>
+    <script type="module" src="./src/room.ts"></script>
+  </head>
+  <body class="room">
+    <header class="bar">
+      <a class="leave" href="./">‹ Home</a>
+      <h1 aria-label="Hues and Cues Online">
+        <span>H</span><span>U</span><span>E</span><span>S</span> <em>AND</em> CUES <small>ONLINE</small>
+      </h1>
+      <button class="help">How to play</button>
+    </header>
+    <main id="game" hidden>
+      <div class="meta">
+        <button id="invite" title="Copy invite link">
+          Room <strong id="code"></strong
+          ><svg viewBox="0 0 16 16" width="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 3V1h9v10h-2M1 5h10v10H1z" />
+          </svg>
+        </button>
+        <span id="mode"></span><span id="turn"></span>
+        <span id="role"></span>
+        <span id="clock"></span>
+      </div>
+      <section class="play panel">
+        <div class="headline">
+          <div id="status"></div>
+          <div id="hints"></div>
+        </div>
+        <div class="stage">
+          <div
+            id="map"
+            role="application"
+            aria-label="Color board. Use arrow keys to move, then press Enter to confirm."
+          >
+            <canvas></canvas>
+            <div id="markers"></div>
+          </div>
+          <div id="lobby" class="panel" hidden>
+            <p>Room code</p>
+            <h2></h2>
+            <button class="secondary" id="share">Copy invite link</button>
+          </div>
+          <form class="panel" id="say" hidden>
+            <h2></h2>
+            <div id="choices"></div>
+            <input id="cue" autocomplete="off" maxlength="40" required aria-label="Cue" />
+            <div class="actions">
+              <button type="button" id="skip" class="secondary">Reveal now</button
+              ><button class="primary" id="send">Send cue</button>
+            </div>
+          </form>
+        </div>
+        <label id="slice" hidden
+          >Saturation<span class="track"
+            ><input type="range" id="sat" min="0" max="1000" aria-label="Saturation" /><span id="depth"></span></span
+          ><output></output
+        ></label>
+        <footer>
+          <div id="chip" hidden></div>
+          <div id="prompt"></div>
+          <button class="primary" id="action" hidden></button>
+        </footer>
+      </section>
+      <aside class="panel">
+        <div class="scores">
+          <h2>Players</h2>
+          <span id="count"></span>
+        </div>
+        <ol id="players"></ol>
+        <div id="audience"></div>
+      </aside>
+    </main>
+    <div id="notice" role="status">Connecting…</div>
+  </body>
+</html>

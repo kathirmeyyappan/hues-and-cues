@@ -1,0 +1,187 @@
+import colorsys
+import math
+import random
+import time
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Settings(BaseModel):
+    room: str = Field(pattern=r"^[A-Z]{3,10}$")
+    mode: Literal["standard", "party"] = "standard"
+    rounds: int = Field(default=1, ge=1, le=10)
+
+
+COLUMNS, ROWS = 30, 16
+RADIUS = 18
+HALF_SCORE = 64
+SECONDS = {"choose": 60, "guess": 45, "encore": 30}
+Point = tuple[float, ...]
+
+
+def rgb(point: Point) -> Point:
+    return tuple(255 * c for c in colorsys.hls_to_rgb(*point))
+
+
+def distance(a: Point, b: Point) -> float:
+    return math.dist(rgb(a), rgb(b)) if len(a) == 3 else math.dist(a, b)
+
+
+def points(target: Point, guess: Point) -> int:
+    if len(target) == 2:
+        dx, dy = (abs(a - b) for a, b in zip(target, guess))
+        return max(0, 3 - int(max(dx, dy)))
+    d = distance(target, guess)
+    return round(100 * 2 ** -((d / HALF_SCORE) ** 2))
+
+
+def palette(party: bool) -> list[Point]:
+    if party:
+        return [(random.random(), random.uniform(0.18, 0.82), random.uniform(0.35, 1)) for _ in range(4)]
+    return [divmod(i, ROWS) for i in random.sample(range(COLUMNS * ROWS), 4)]
+
+
+def valid(point, party: bool) -> bool:
+    if not isinstance(point, list):
+        return False
+    if party:
+        return len(point) == 3 and all(type(v) in (float, int) and 0 <= v <= 1 for v in point)
+    return len(point) == 2 and all(type(v) is int and 0 <= v < n for v, n in zip(point, (COLUMNS, ROWS)))
+
+
+@dataclass
+class Player:
+    name: str
+    score: int = 0
+    gained: int = 0
+
+
+@dataclass
+class Game:
+    settings: Settings
+    players: dict[str, Player] = field(default_factory=dict)
+    phase: str = "lobby"
+    turn: int = 0
+    step: int = 0
+    deadline: float = 0
+    choices: list[Point] = field(default_factory=list)
+    target: Point | None = None
+    hints: list[str] = field(default_factory=list)
+    guesses: dict[tuple[str, int], Point] = field(default_factory=dict)
+
+    @property
+    def sayer(self):
+        names = list(self.players)
+        return names[(self.turn - 1) % len(names)] if self.turn else None
+
+    @property
+    def party(self):
+        return self.settings.mode == "party"
+
+    def enter(self, phase):
+        self.phase = phase
+        self.step += 1
+        self.deadline = time.monotonic() + SECONDS[phase] if phase in SECONDS else 0
+
+    def choose(self):
+        self.turn += 1
+        self.choices = palette(self.party)
+        self.target = None
+        self.hints.clear()
+        self.guesses.clear()
+        for p in self.players.values():
+            p.gained = 0
+        self.enter("choose")
+
+    def act(self, name: str | None, host: bool, msg: dict):
+        if msg.get("step") != self.step:
+            raise ValueError("That phase has ended.")
+        action = msg.get("type")
+        if host:
+            if action == "start" and self.phase == "lobby" and len(self.players) >= 2:
+                return self.choose()
+            if action == "next" and self.phase == "reveal":
+                return self.choose()
+            if action == "replay" and self.phase == "finished":
+                self.turn = 0
+                for p in self.players.values():
+                    p.score = p.gained = 0
+                self.guesses.clear()
+                self.hints.clear()
+                self.target = None
+                return self.enter("lobby")
+        if name and name == self.sayer:
+            if self.phase == "encore" and action == "reveal":
+                return self.reveal()
+            if action == "hint" and self.phase in ("choose", "encore"):
+                text = msg.get("text")
+                count = len(self.hints) + 1
+                if not isinstance(text, str) or len(text) > 40 or len(text.split()) != count:
+                    raise ValueError(f"Use exactly {count} word" + ("s." if count > 1 else "."))
+                if count == 1:
+                    index = msg.get("index")
+                    if type(index) is not int or not 0 <= index < 4:
+                        raise ValueError("Choose one color first.")
+                    self.target = self.choices[index]
+                self.hints.append(" ".join(text.split()))
+                return self.enter("guess")
+        if name in self.players and name != self.sayer and action == "guess" and self.phase == "guess":
+            key = (name, len(self.hints))
+            if key in self.guesses:
+                raise ValueError("Already locked in.")
+            point = msg.get("point")
+            if not valid(point, self.party):
+                raise ValueError("Pick a spot on the board.")
+            if any(
+                distance(tuple(point), old) < (RADIUS if self.party else 1) for old in self.guesses.values()
+            ):
+                raise ValueError("That spot is taken. Try another.")
+            self.guesses[key] = tuple(point)
+            if all(
+                (player, len(self.hints)) in self.guesses for player in self.players if player != self.sayer
+            ):
+                self.advance()
+            return
+        raise ValueError("You can't do that right now.")
+
+    def advance(self):
+        if self.phase == "guess" and len(self.hints) == 1:
+            self.enter("encore")
+        elif self.deadline:
+            self.reveal()
+
+    def reveal(self):
+        if self.target is not None:
+            for name, p in self.players.items():
+                if name == self.sayer:
+                    continue
+                scores = [points(self.target, pt) for (who, _), pt in self.guesses.items() if who == name]
+                p.gained = max(scores, default=0) if self.party else sum(scores)
+                bonus = 50 * (p.gained >= 50) if self.party else sum(n >= 2 for n in scores)
+                self.players[self.sayer].gained += bonus
+            for player in self.players.values():
+                player.score += player.gained
+        self.enter("finished" if self.turn == len(self.players) * self.settings.rounds else "reveal")
+
+    def view(self, name):
+        public = self.phase in ("reveal", "finished")
+        own = name is not None and name == self.sayer
+        return {
+            "settings": self.settings.model_dump(),
+            "phase": self.phase,
+            "step": self.step,
+            "turn": self.turn,
+            "sayer": self.sayer,
+            "remaining": max(0, self.deadline - time.monotonic()),
+            "you": name,
+            "hints": self.hints,
+            "choices": self.choices if own and self.phase == "choose" else [],
+            "target": self.target if public or own else None,
+            "radius": RADIUS,
+            "guesses": [
+                {"name": who, "pass": n, "point": pt, "points": points(self.target, pt) if public else None}
+                for (who, n), pt in self.guesses.items()
+            ],
+        }

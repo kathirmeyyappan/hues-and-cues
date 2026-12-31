@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1a143b" />
+    <title>Hues and Cues Online</title>
+    <script type="module" src="./src/home.ts"></script>
+  </head>
+  <body class="home">
+    <main class="menu">
+      <header>
+        <h1 aria-label="Hues and Cues Online">
+          <span>H</span><span>U</span><span>E</span><span>S</span> <em>AND</em> CUES
+        </h1>
+        <div class="online">ONLINE</div>
+      </header>
+      <form class="panel" id="entry">
+        <nav>
+          <button type="button" id="join" aria-pressed="true">Join room</button>
+          <button type="button" id="create" aria-pressed="false">Create room</button>
+        </nav>
+        <div class="fields">
+          <label class="field" id="who"
+            >Your name
+            <input
+              id="name"
+              placeholder="Enter name"
+              autocomplete="nickname"
+              maxlength="16"
+              required
+              pattern=".*\S.*"
+            />
+          </label>
+          <label class="field"
+            >Room code
+            <span class="code"
+              ><input
+                id="code"
+                placeholder="Enter code"
+                autocomplete="off"
+                autocapitalize="characters"
+                maxlength="10"
+                pattern="[A-Z]{3,10}"
+                title="3 to 10 letters"
+                required
+              />
+              <button type="button" id="dice" hidden aria-label="Random room code">
+                <svg viewBox="0 0 16 16">
+                  <path d="M2 0h12v2h2v12h-2v2H2v-2H0V2h2z" />
+                  <path fill="#201941" d="M3 3h3v3H3zm7 0h3v3h-3zM7 7h2v2H7zm-4 3h3v3H3zm7 0h3v3h-3z" />
+                </svg>
+              </button>
+            </span>
+          </label>
+          <div id="settings" hidden>
+            <div class="field">
+              Game mode
+              <div class="pair">
+                <button type="button" id="standard" aria-pressed="true">Standard</button
+                ><button type="button" id="party" aria-pressed="false">Party</button>
+              </div>
+            </div>
+            <p id="explain">Pick a square on the color grid.</p>
+            <div class="stepper">
+              <span>Turns per player</span><button type="button" id="less" aria-label="Fewer turns">−</button
+              ><output id="rounds">1</output><button type="button" id="more" aria-label="More turns">+</button>
+            </div>
+          </div>
+          <label class="watch"><input type="checkbox" id="watch" />Join as observer</label>
+          <p id="error" role="alert"></p>
+          <button class="primary" id="go">Join room</button>
+        </div>
+      </form>
+      <button class="help" type="button">How to play</button>
+    </main>
+  </body>
+</html>

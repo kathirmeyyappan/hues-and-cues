@@ -1,0 +1,22 @@
+export type Point = [number, number] | [number, number, number];
+export type Player = { name: string; online: boolean; score: number; gained: number };
+export type Guess = { name: string; pass: number; point: Point; points: number | null };
+export type State = {
+  settings: { room: string; mode: 'standard' | 'party'; rounds: number };
+  phase: 'lobby' | 'choose' | 'guess' | 'encore' | 'reveal' | 'finished';
+  step: number;
+  turn: number;
+  remaining: number;
+  you: string | null;
+  hosting: boolean;
+  host: string | null;
+  watching: number;
+  players: Player[];
+  sayer: string | null;
+  hints: string[];
+  choices: Point[];
+  target: Point | null;
+  guesses: Guess[];
+  radius: number;
+};
+export const numberOf = (s: State, name: string) => s.players.findIndex((p) => p.name === name) + 1;
