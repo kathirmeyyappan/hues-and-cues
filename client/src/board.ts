@@ -1,5 +1,5 @@
 import { $, input } from './ui';
-import { type Point, type State, numberOf } from './state';
+import { type Guess, type Point, type State, numberOf } from './state';
 
 const cols = 30,
   rows = 16;
@@ -14,7 +14,7 @@ let state: State,
   party = false,
   saturation = 0.78;
 let pick: Point | null = null;
-let changed: (point: Point | null, taken: boolean) => void;
+let changed: (point: Point | null, conflict?: Guess) => void;
 
 function rgb(h: number, l: number, s: number) {
   const a = s * Math.min(l, 1 - l);
@@ -32,10 +32,10 @@ export function color(point: Point) {
   return 'hsl(' + ((x * 11 + 350) % 360) + ' ' + (88 - Math.abs(7 - y) * 3) + '% ' + light + '%)';
 }
 
-function blocked(p: Point) {
-  if (p.length === 2) return state.guesses.some((g) => g.point[0] === p[0] && g.point[1] === p[1]);
+function conflictAt(p: Point) {
+  if (p.length === 2) return state.guesses.find((g) => g.point[0] === p[0] && g.point[1] === p[1]);
   const [r, g, b] = rgb(...p);
-  return state.guesses.some(({ point }) => {
+  return state.guesses.find(({ point }) => {
     const [u, v, w] = rgb(...(point as [number, number, number]));
     return Math.hypot(r - u, g - v, b - w) < state.radius;
   });
@@ -62,6 +62,9 @@ function paint() {
   const locked = ['guess', 'encore'].includes(state.phase)
     ? state.guesses.map((g) => rgb(...(g.point as [number, number, number])))
     : [];
+  const feather = 2.5;
+  const outer = state.radius + feather;
+  const outerSquared = outer ** 2;
   for (let i = 0; i < w * h; i++) {
     const l = 1 - Math.floor(i / w) / (h - 1);
     const intensity = saturation * Math.min(l, 1 - l) * 255;
@@ -70,14 +73,15 @@ function paint() {
     const r = base + intensity * c[0],
       g = base + intensity * c[1],
       b = base + intensity * c[2];
-    let shade = 1;
-    for (let j = 0; j < locked.length; j++) {
-      const p = locked[j];
+    let nearest = outerSquared;
+    for (const p of locked) {
       const d = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2;
-      if (d < state.radius ** 2) {
-        shade = d > (state.radius - 2) ** 2 ? 0.18 : 0.6;
-        break;
-      }
+      nearest = Math.min(nearest, d);
+    }
+    let shade = 1;
+    if (nearest < outerSquared) {
+      const t = Math.min(1, (outer - Math.sqrt(nearest)) / (2 * feather));
+      shade -= 0.4 * t * t * (3 - 2 * t);
     }
     img.data[4 * i] = r * shade;
     img.data[4 * i + 1] = g * shade;
@@ -129,12 +133,12 @@ function pins() {
 
 function render() {
   markers.querySelector('.cursor')?.remove();
-  const taken = !!pick && blocked(pick);
-  if (active && pick) mark(pick, 'cursor' + (taken ? ' taken' : ''));
+  const conflict = pick ? conflictAt(pick) : undefined;
+  if (active && pick) mark(pick, 'cursor' + (conflict ? ' taken' : ''));
   const [x, y] = pick ?? state.target ?? [0.55, 0.5];
   sat.style.background = 'linear-gradient(to right,' + color([x, y, 0]) + ',' + color([x, y, 1]) + ')';
   $('#slice output').textContent = Math.round(saturation * 100) + '%';
-  changed(pick, taken);
+  changed(pick, conflict);
 }
 
 export function board(s: State, enabled: boolean, onPick: typeof changed) {
