@@ -2,6 +2,7 @@ import { $, button, input } from './ui';
 import { board, color, highlight, preview } from './board';
 import { type State, type Point, numberOf, signed, voteTally } from './state';
 import { reveal } from './reveal';
+import { sound } from './sound';
 import { setView, resetSpace, showSpace } from './space';
 import './room.css';
 
@@ -33,10 +34,15 @@ button('share').onclick = button('invite').onclick = async () => {
     prompt('Invite link', home.href);
   }
 };
+let lastTick = 6;
 function tick() {
   const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
   $('#clock').textContent = deadline ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : '';
   $('#clock').classList.toggle('low', left <= 10);
+  if (left > 0 && left < lastTick && !task.hidden && socket.readyState === WebSocket.OPEN) {
+    lastTick = left;
+    sound.tick(left === 1);
+  }
 }
 setInterval(tick, 200);
 
@@ -57,8 +63,12 @@ function connect() {
       $('#game').hidden = true;
       return toast(data.fatal + ' Use Home to rejoin.', true);
     }
-    if (data.error) return toast(data.error);
+    if (data.error) {
+      sound.blocked();
+      return toast(data.error);
+    }
     if (!state || data.step !== state.step || notice.textContent === 'Reconnecting…') toast('');
+    deadline = data.remaining ? performance.now() + data.remaining * 1000 : 0;
     show(data);
   };
   socket.onclose = (e) => {
@@ -94,11 +104,16 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
       row.onpointerenter = () => highlight(p.name);
       row.onpointerleave = () => highlight(null);
       const details = element('div', '');
-      details.append(element('span', p.name, 'name'));
+      const name = element('span', p.name, 'name');
+      if (!p.online) {
+        name.classList.add('offline');
+        name.ariaLabel = p.name + ', disconnected';
+      }
+      details.append(name);
       if (p.name === s.you) row.className = 'me';
-      const label = p.name === s.sayer ? 'Sayer' : p.name === s.host ? 'Host' : p.name === s.you ? 'You' : '';
+      const label = p.name === s.sayer ? 'Color picker' : p.name === s.you ? 'You' : '';
       const guesses = s.guesses.filter((g) => g.name === p.name);
-      const line = element('div', p.online ? label : 'Away', 'label');
+      const line = element('div', label, 'label');
       for (const g of guesses) {
         const sample = element('span', '', 'sample');
         sample.style.background = color(g.point);
@@ -116,13 +131,26 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
       return row;
     }),
   );
-  $('#audience').textContent = s.watching + ' watching' + (!s.host ? ' · Observer host' : '');
-  return sorted.filter((p) => p.score === sorted[0].score).map((p) => p.name);
+  $('#audience').textContent = s.watching + ' watching';
+  return sorted.filter((p) => p.score === sorted[0].score);
 }
 
 let selected = -1;
 const say = $<HTMLFormElement>('#say'),
   cue = input('cue');
+const task = $('#task');
+function instruct(text: string) {
+  const instruction = $('#instruction');
+  if (instruction.textContent !== text) instruction.textContent = text;
+}
+
+function firstCue() {
+  if (selected < 0) instruct('Pick one of four colors');
+  else instruct(cue.value.trim() ? 'Send cue 1' : 'Type a one-word cue');
+}
+cue.oninput = () => {
+  if (state.phase === 'choose') firstCue();
+};
 say.onsubmit = (e) => {
   e.preventDefault();
   cue.value = cue.value.trim().replace(/\s+/g, ' ');
@@ -137,7 +165,10 @@ function compose(s: State) {
   selected = -1;
   cue.value = '';
   cue.placeholder = first ? 'One-word cue' : 'One or two words';
+  cue.ariaLabel = first ? 'First cue, one word' : 'Second cue, one or two words';
+  $('#encore').hidden = first;
   button('skip').hidden = first;
+  button('send').textContent = first ? 'Send cue' : 'Send cue 2';
   button('send').disabled = first;
   $('#choices').replaceChildren(
     ...s.choices.map((pt, i) => {
@@ -150,6 +181,7 @@ function compose(s: State) {
         preview(pt);
         for (const b of document.querySelectorAll('.choice')) b.ariaPressed = String(el === b);
         button('send').disabled = false;
+        firstCue();
         cue.focus();
       };
       return el;
@@ -159,11 +191,12 @@ function compose(s: State) {
 
 const action = button('action');
 let preferRGB = false;
+function switchView(rgb: boolean) {
+  preferRGB = rgb;
+  show(state);
+}
 for (const id of ['hsl', 'rgb']) {
-  button(id).onclick = () => {
-    preferRGB = id === 'rgb';
-    show(state);
-  };
+  button(id).onclick = () => switchView(id === 'rgb');
 }
 
 let stopReveal: (() => void) | undefined;
@@ -185,6 +218,7 @@ function show(s: State) {
   }
   const { phase, you, sayer, settings, hints, guesses, players } = s;
   const publicTarget = phase === 'reveal' || phase === 'finished';
+  const result = publicTarget && !!s.target;
   const animate =
     publicTarget &&
     next &&
@@ -194,19 +228,24 @@ function show(s: State) {
   $('#game').classList.toggle('rejected', s.rejected);
   $('#game').classList.toggle('finished', phase === 'finished' && !animate);
   const own = !!you && you === sayer;
-  const penalty = settings.mode === 'party' ? '50 points' : '1 point';
+  const penalty = settings.mode === 'hard' ? '50 points' : '1 point';
   if (previous?.turn !== s.turn) {
     preferRGB = own;
     resetSpace(own);
   }
+  if (next && phase === 'guess' && hints.length === 1 && you && !own) preferRGB = false;
   const rgb = setView(s, preferRGB, animate);
   const mine = guesses.find((g) => g.name === you && g.pass === hints.length);
   const active = phase === 'guess' && !!you && !own && !mine;
-  const done = guesses.filter((g) => g.pass === hints.length).length;
-  const progress = done + ' of ' + (players.length - 1) + ' locked in';
+  const guessers = players.filter((p) => p.name !== sayer);
+  const locked = guesses.filter((g) => g.pass === hints.length).map((g) => g.name);
+  const progress = locked.length + ' of ' + guessers.length + ' locked in';
+  function waiting(done: string[], verb: string) {
+    const left = guessers.filter((p) => !done.includes(p.name));
+    if (left.length === 1) return 'Waiting for ' + left[0].name + ' to ' + verb;
+    return 'Waiting for ' + left.length + (verb === 'vote' ? ' votes' : ' guesses');
+  }
   const winners = scores(s, publicTarget, animate);
-  deadline = s.remaining ? performance.now() + s.remaining * 1000 : 0;
-  tick();
   $('#game').hidden = false;
   $('#code').textContent = $('#lobby h2').textContent = room;
   $('#mode').textContent = settings.mode;
@@ -216,64 +255,85 @@ function show(s: State) {
   $('#role').textContent = you ?? 'Observer';
   $('#lobby').hidden = phase !== 'lobby';
   const voting = phase === 'vote' || phase === 'invalid';
+  const needsVote = phase === 'vote' && !!you && !own && s.vote === null;
+  const canStart = phase === 'lobby' && s.hosting && players.length >= 2;
+  const canAdvance = phase === 'reveal' && !animate && !s.rejected && s.hosting;
   $('#ballot').hidden = !voting;
   say.hidden = !(own && (phase === 'choose' || phase === 'encore'));
-  if (!say.hidden && next) compose(s);
+  const hadTask = !task.hidden;
+  task.hidden = say.hidden && !needsVote && !active && !canStart && !canAdvance;
+  if (next) {
+    lastTick = 6;
+    const encore = own && phase === 'encore';
+    $('.play').classList.toggle('encore', encore);
+    $(encore ? '#encore' : result ? 'footer' : '.headline').prepend(task);
+    $('#target').hidden = $('#points').hidden = !result;
+    $(result ? '.headline' : 'footer').prepend($('#chip'));
+    $(encore ? '#auto-reveal' : '.meta').append($('#clock'));
+    if (voting) $('#ballot').prepend($('#hints'));
+    else $('.headline').append($('#hints'));
+    if (!say.hidden) compose(s);
+  }
+  tick();
   $('#hints').textContent = voting || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
   const status = $('#status'),
     prompt = $('#prompt'),
     chip = $('#chip');
   chip.hidden = action.hidden = true;
   action.disabled = false;
+  status.textContent = '';
   function swatch(pt: Point) {
     chip.hidden = false;
     chip.style.background = color(pt);
   }
-  function offer(label: string, type: string, body: object = {}) {
+  function offer(label: string, onClick: () => void) {
     action.textContent = label;
     action.hidden = false;
-    action.onclick = () => send(type, body);
+    action.onclick = onClick;
   }
   if (s.target) swatch(s.target);
   switch (phase) {
     case 'lobby':
-      status.textContent = 'Waiting for players';
-      prompt.textContent =
-        players.length < 2
-          ? 'You need at least two players.'
-          : s.hosting
-            ? 'Everyone here?'
-            : 'Waiting for the host to start.';
+      if (players.length < 2) status.textContent = 'Waiting for players';
+      else if (canStart) instruct('Start when ready');
+      else status.textContent = 'Waiting for the game to start';
+      prompt.textContent = players.length < 2 ? 'You need at least two players.' : players.length + ' players joined';
       if (s.hosting) {
-        offer('Start game', 'start');
+        offer('Start game', () => send('start'));
         action.disabled = players.length < 2;
       }
       break;
     case 'choose':
-      status.textContent = own ? 'Choose a color' : 'Waiting for ' + sayer + ' to pick a color';
-      prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
+      if (own) firstCue();
+      else status.textContent = 'Waiting for ' + sayer + '’s cue';
+      prompt.textContent = own
+        ? 'Avoid color names and positions.'
+        : you
+          ? 'You’ll vote on the cue next.'
+          : 'Watching the color picker.';
       break;
     case 'vote':
     case 'invalid': {
       const invalid = phase === 'invalid';
       const eligible = !!you && !own;
-      status.textContent = sayer + ' · Cue ' + hints.length;
+      if (needsVote) instruct('Vote on ' + sayer + '’s ' + (hints.length === 1 ? 'cue' : 'second cue'));
+      else status.textContent = invalid ? sayer + ' · Cue ' + hints.length : waiting(s.voters, 'vote');
       $('#ballot').classList.toggle('sayer', own);
       $('#ballot').classList.toggle('invalid', invalid);
       $('#tally').textContent = voteTally(s);
       $('#voters').replaceChildren(
-        ...players
-          .filter((p) => p.name !== sayer)
-          .map(({ name }) => {
-            const icon = badge(s, name);
-            const voted = s.voters.includes(name);
-            icon.classList.toggle('voted', voted);
-            icon.title = name + (voted ? ' · Voted' : ' · Waiting');
-            icon.ariaLabel = icon.title;
-            return icon;
-          }),
+        ...guessers.map(({ name }) => {
+          const icon = badge(s, name);
+          const voted = s.voters.includes(name);
+          const votedInvalid = s.invalidVoters.includes(name);
+          icon.classList.toggle('voted', voted);
+          icon.classList.toggle('invalid', votedInvalid);
+          icon.title = name + (votedInvalid ? ' · Voted invalid' : voted ? ' · Voted valid' : ' · Waiting');
+          icon.ariaLabel = icon.title;
+          return icon;
+        }),
       );
-      $('#ballot .actions').hidden = $('#ballot p').hidden = invalid || !eligible || s.vote !== null;
+      $('#ballot .actions').hidden = $('#ballot p').hidden = !needsVote;
       if (invalid) {
         $('#question').textContent = 'Hint invalid';
         prompt.textContent = sayer + ' will lose ' + penalty + ' and skip this turn.';
@@ -286,39 +346,56 @@ function show(s: State) {
           : s.vote
             ? 'You voted valid'
             : 'You voted invalid';
-      const left = players.length - 1 - s.voters.length;
       prompt.textContent =
         s.invalidVotes >= 2
-          ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')
+          ? 'This cue will be rejected when voting ends.'
           : players.length === 2
             ? 'One vote alone can’t reject a hint.'
-            : 'Two invalid votes cost the sayer ' + penalty + ' and skip this turn.';
+            : 'Two invalid votes cost the color picker ' + penalty + ' and skip this turn.';
       break;
     }
     case 'guess':
-      status.textContent = own && rgb ? progress : sayer + ' · Cue ' + hints.length;
+      if (!active) {
+        status.textContent = waiting(locked, 'guess') + (own && hints.length === 1 ? ' · Cue 2 is next' : '');
+        prompt.textContent = mine ? 'Guess ' + hints.length + ' locked in.' : (own ? 'Your target · ' : '') + progress;
+      }
       if (mine) swatch(mine.point);
-      if (!active) prompt.textContent = (mine ? 'Locked in!  ' : own ? 'Your target  ·  ' : '') + progress;
       break;
     case 'encore':
-      status.textContent = own ? 'Give a second cue or reveal' : 'Waiting for ' + sayer + ' to decide';
-      prompt.textContent = own ? 'Your target  ·  ' + progress : 'There may be a second guess.';
+      if (own) instruct('Send cue 2 or reveal');
+      status.textContent = own ? 'First cue' : 'Waiting for ' + sayer + ' to decide';
+      prompt.textContent = own ? 'Your target  ·  ' + progress : 'The color picker can send cue 2 or reveal now.';
       break;
-    default:
+    default: {
       if (animate) break;
-      status.textContent =
-        phase === 'finished'
-          ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!')
-          : s.rejected
-            ? 'Hint invalid'
-            : 'Color revealed';
-      prompt.textContent = s.rejected
-        ? sayer + ' lost ' + penalty + ' · Turn skipped'
-        : s.target
-          ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
-          : 'Time ran out. No points this turn.';
-      if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
-      else if (phase === 'reveal' && !s.rejected) prompt.textContent += '  ·  Waiting for host';
+      if (s.rejected) {
+        status.textContent = 'Hint invalid';
+        prompt.textContent = sayer + ' lost ' + penalty + ' · Turn skipped';
+      } else if (!s.target) {
+        const timeout = (own ? 'You' : sayer) + ' ran out of time';
+        status.textContent = timeout;
+        prompt.textContent =
+          phase === 'finished'
+            ? timeout + ' before sending the first cue. No points this turn.'
+            : 'No first cue submitted. No points this turn.';
+      } else {
+        const bonus = players.find((p) => p.name === sayer)!.gained;
+        status.textContent = sayer + ' · Color picker';
+        const finished = phase === 'finished';
+        const points = finished ? winners[0].score : bonus;
+        $('#points').textContent = (finished ? points : signed(points)) + (points === 1 ? ' pt' : ' pts');
+        prompt.textContent = finished ? 'Color picker · ' + sayer + ' ' + signed(bonus) : '';
+      }
+      if (phase === 'finished') {
+        status.textContent = winners.map((p) => p.name).join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!');
+        if (s.hosting) offer('Play again', () => send('replay'));
+      } else {
+        if (s.rejected) prompt.textContent += ' · Next turn starts automatically';
+        else if (canAdvance) instruct('Start the next turn');
+        else prompt.textContent += (result ? '' : '  ·  ') + 'Waiting for the next turn';
+        if (s.hosting) offer('Next turn', () => send('next'));
+      }
+    }
   }
   board(s, active, (point, conflict) => {
     prompt.classList.toggle('warning', !!conflict);
@@ -326,19 +403,41 @@ function show(s: State) {
     if (!active) return;
     if (point) swatch(point);
     if (rgb) {
-      prompt.textContent = conflict ? 'Inside a locked bubble.' : 'Pick on the HSL map.';
+      instruct('Switch to the HSL map');
+      prompt.textContent = 'RGB space is view only.';
+      offer('HSL map', () => switchView(false));
       return;
     }
-    let message = point ? 'Your guess  ·  ' + progress : 'Tap or drag to pick a color.';
+    instruct(conflict ? 'Pick another spot' : (point ? 'Confirm guess ' : 'Make guess ') + hints.length);
+    let message = point ? 'Not locked in yet.' : 'Tap or drag, then confirm.';
     if (conflict) {
       if (settings.mode === 'standard') message = 'Spot taken. Try another.';
       else if (conflict.name === you) message = 'This is too close to your first guess!';
       else message = "This is too close to another player's guess!";
     }
     if (prompt.textContent !== message) prompt.textContent = message;
-    offer('Confirm', 'guess', { point });
+    offer('Confirm', () => send('guess', { point }));
     action.disabled = !point || !!conflict;
   });
+  if (next && phase === 'invalid') sound.blocked();
+  if (previous && next && publicTarget) {
+    if (s.rejected) {
+      if (!animate) sound.penalty();
+    } else if (!s.target) sound.blocked();
+    else if (!animate && phase === 'finished') sound.standings(true);
+    else sound.reveal();
+  }
+  if (!task.hidden && (next || !hadTask)) {
+    if (deadline) sound.turn(own);
+    if (task.getBoundingClientRect().top < 0) task.scrollIntoView({ block: 'start' });
+  } else if (
+    previous?.phase === 'guess' &&
+    !publicTarget &&
+    guesses.length > previous.guesses.length &&
+    guesses.at(-1)?.name !== you
+  ) {
+    sound.lock();
+  }
   if (animate) stopReveal = reveal(s, finishReveal);
 }
 connect();

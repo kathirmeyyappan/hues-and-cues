@@ -1,4 +1,5 @@
 .bar,
+.utilities,
 .meta,
 .scores,
 .actions,
@@ -20,6 +21,23 @@ footer,
 }
 .bar h1 {
   font-size: clamp(12px, 1.6vw, 22px);
+}
+.bar .help,
+#sound {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+#sound {
+  color: var(--mint);
+}
+#sound[aria-pressed='false'] {
+  color: var(--muted);
+}
+#sound[aria-pressed='false'] .waves,
+#sound[aria-pressed='true'] .muted {
+  display: none;
 }
 .bar small {
   font-size: 0.54em;
@@ -87,14 +105,39 @@ footer,
 }
 #status {
   font: clamp(11px, 1.25vw, 19px)/1.5 var(--pixel);
+  text-wrap: balance;
 }
-.headline:has(#hints:not(:empty)) #status {
+#status:empty {
+  display: none;
+}
+#task {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: clamp(21px, 2.2vw, 32px);
+  overflow-wrap: anywhere;
+}
+#task strong {
+  background: var(--mint);
+  color: var(--ink);
+  font: clamp(9px, 0.9vw, 13px)/1.2 var(--pixel);
+  text-transform: uppercase;
+  padding: 7px 8px;
+  white-space: nowrap;
+  box-shadow: 0 3px #209987;
+}
+#instruction {
+  text-wrap: balance;
+}
+:where(.headline:has(#hints:not(:empty))) #status {
   font: 24px/1 VT323;
   color: var(--muted);
 }
 #hints {
   font: clamp(15px, 1.65vw, 28px)/1.4 var(--pixel);
   color: var(--gold);
+  overflow-wrap: anywhere;
 }
 #hints:empty {
   display: none;
@@ -283,6 +326,7 @@ canvas,
   min-width: 42px;
 }
 #lobby {
+  width: min(90%, 280px);
   position: absolute;
   top: 50%;
   left: 50%;
@@ -306,6 +350,10 @@ canvas,
   font-size: clamp(12px, 2vw, 16px);
   text-wrap: balance;
 }
+#ballot #hints {
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--line);
+}
 #tally {
   color: #ffabb1;
   font-size: clamp(24px, 3vw, 30px);
@@ -328,6 +376,10 @@ canvas,
   background: var(--mint);
   border: 2px solid #bcfff2;
   text-shadow: none;
+}
+#voters .invalid {
+  background: #ff6377;
+  border-color: #ffabb1;
 }
 #voters .highlight {
   outline: 2px solid var(--gold);
@@ -378,10 +430,65 @@ canvas,
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1fr;
   gap: 12px;
-  margin-top: 16px;
+  order: -1;
+  margin-bottom: 16px;
 }
 #say:has(.choice) {
   grid-template-columns: 1fr 1fr auto;
+}
+.encore .headline {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+}
+.encore #status {
+  flex-shrink: 0;
+}
+.stage:has(#say:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+}
+.encore #say {
+  background: #171332;
+  border: 2px solid var(--mint);
+  margin: 0 -4px 16px;
+  padding: 12px;
+}
+#encore {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#auto-reveal {
+  color: var(--muted);
+  font-size: 20px;
+}
+#auto-reveal #clock {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #task strong {
+    animation: signal 300ms ease-out;
+  }
+  @keyframes signal {
+    from {
+      transform: scale(0.9);
+      background: var(--cream);
+    }
+  }
+  .encore #say {
+    animation: invite-cue 400ms ease-out;
+  }
+  @keyframes invite-cue {
+    from {
+      background: #28505a;
+      transform: translateY(-6px);
+    }
+  }
 }
 #choices {
   display: flex;
@@ -482,6 +589,9 @@ aside {
 .gain {
   color: var(--mint);
 }
+#players .name.offline {
+  color: #aaaab3;
+}
 #players b {
   font: 13px var(--pixel);
   color: var(--gold);
@@ -553,13 +663,57 @@ aside {
 }
 .finished #hints {
   color: var(--muted);
-  font: 24px/1 VT323;
+}
+.headline:has(#chip) {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(43%);
+  grid-template-areas:
+    'swatch target status'
+    'swatch cues points';
+  align-items: center;
+  text-align: left;
+  gap: 2px 16px;
+}
+.headline #chip {
+  grid-area: swatch;
+  width: clamp(48px, 6.6cqw, 68px);
+  margin-left: 2px;
+}
+#target {
+  grid-area: target;
+  font-size: 21px;
+  color: var(--muted);
+}
+.headline #hints {
+  grid-area: cues;
+}
+.headline:has(#chip) #hints {
+  font-size: clamp(14px, 2.35cqw, 24px);
+}
+.headline #status {
+  grid-area: status;
+}
+.headline:has(#chip) #status,
+#points {
+  text-align: right;
+}
+#points {
+  grid-area: points;
+  font-size: clamp(23px, 2vw, 32px);
+  color: var(--mint);
+}
+footer #task {
+  font-size: clamp(20px, 1.8vw, 26px);
 }
 @media (min-width: 881px) {
+  #game:has(.encore) {
+    --cue-height: 92px;
+  }
   #game {
     --side: clamp(245px, 21vw, 350px);
     grid-template-columns: minmax(0, 1fr) var(--side);
-    width: min(94%, 1570px, calc((100dvh - 377px) * 1.875 + var(--side) + 60px));
+    width: min(94%, 1570px, calc((100dvh - 377px - var(--cue-height, 0px)) * 1.875 + var(--side) + 60px));
     min-width: 810px;
   }
   .badge {
@@ -581,7 +735,7 @@ aside {
   #game {
     gap: 12px;
     margin: 12px auto;
-    width: min(94%, calc((100dvh - 322px) * 1.875 + var(--side) + 56px));
+    width: min(94%, calc((100dvh - 322px - var(--cue-height, 0px)) * 1.875 + var(--side) + 56px));
   }
   .headline {
     min-height: 70px;
@@ -624,7 +778,6 @@ aside {
   .bar {
     padding: 13px;
   }
-  .help,
   .leave {
     font-size: 19px;
   }
@@ -634,7 +787,7 @@ aside {
   .headline {
     min-height: 65px;
   }
-  .headline:has(#hints:not(:empty)) #status {
+  :where(.headline:has(#hints:not(:empty))) #status {
     font-size: 19px;
   }
   footer {
@@ -678,12 +831,37 @@ aside {
   }
 }
 @media (max-width: 560px) {
-  .bar .help {
-    font-size: 0;
-    gap: 0;
+  .headline:has(#chip) {
+    grid-template-columns: auto 1fr fit-content(43%);
+    grid-template-areas:
+      'swatch target target'
+      'swatch cues cues'
+      'status status points';
+    gap: 2px 12px;
+  }
+  .headline:has(#chip) #status {
+    text-align: left;
+    text-wrap: initial;
+  }
+  .headline:has(#chip) #status,
+  #points {
+    margin-top: 4px;
+  }
+  footer #instruction {
+    display: none;
+  }
+  #task {
+    gap: 8px;
+  }
+  #encore {
+    justify-content: center;
+  }
+  .bar,
+  .utilities {
+    gap: 6px;
   }
   .bar h1 {
-    font-size: 14px;
+    font-size: min(4vw, 14px);
   }
   #mode {
     font-size: 9px;
@@ -732,6 +910,12 @@ aside {
   .meta {
     gap: 9px;
   }
+  #auto-reveal {
+    font-size: 17px;
+  }
+  #auto-reveal #clock {
+    font-size: 10px;
+  }
   #depth .pin {
     width: 14px;
     font-size: 13px;
@@ -768,7 +952,7 @@ aside {
   background: #423064;
   box-shadow: inset 3px 0 var(--gold);
 }
-.revealing #players li.receiving .name {
+.revealing #players li.receiving .name:not(.offline) {
   width: fit-content;
   max-width: 100%;
   color: var(--gold);
@@ -802,7 +986,7 @@ aside {
   box-shadow: inset 3px 0 #ff5369;
 }
 .rejected #players li.receiving b,
-.rejected #players li.receiving .name,
+.rejected #players li.receiving .name:not(.offline),
 .gain.loss,
 .flyer.loss {
   color: #ff5369;

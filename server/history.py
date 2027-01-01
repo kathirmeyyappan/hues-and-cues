@@ -3,6 +3,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from game import normalize_mode
+
 # Each server writes its own file on the shared Volume.
 LOG = Path("games") / f"{uuid4()}.jsonl"
 
@@ -20,4 +22,7 @@ def record(settings, players):
 
 def logins(folder: Path):
     lines = (line for file in folder.glob("*.jsonl") for line in file.read_text().splitlines())
-    return sorted(map(json.loads, lines), key=lambda game: game["at"], reverse=True)
+    games = sorted(map(json.loads, lines), key=lambda game: game["at"], reverse=True)
+    for game in games:
+        game["mode"] = normalize_mode(game["mode"])
+    return games

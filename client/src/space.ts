@@ -10,8 +10,9 @@ let yaw = -0.72,
 let paint: (() => void) | undefined;
 
 export function setView(s: State, enabled: boolean, rolling: boolean) {
+  const picking = s.phase === 'choose' && s.you === s.sayer;
   const visible =
-    s.settings.mode === 'party' && !s.rejected && !['lobby', 'choose', 'vote', 'invalid'].includes(s.phase);
+    s.settings.mode === 'hard' && !picking && !s.rejected && !['lobby', 'vote', 'invalid'].includes(s.phase);
   const rgb = visible && enabled && !rolling;
   $('#tools').hidden = !visible;
   $('.views').hidden = rolling;
@@ -47,7 +48,7 @@ new ResizeObserver(() => paint?.()).observe(space);
 zoom.oninput = () => paint?.();
 
 function rotate(dx: number, dy: number) {
-  yaw += dx;
+  yaw -= dx;
   pitch = Math.min(1.53, Math.max(-1.53, pitch + dy));
   paint?.();
 }

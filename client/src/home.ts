@@ -1,3 +1,4 @@
+import type { Mode } from './state';
 import { $, button, input } from './ui';
 import { JOIN_URL as api } from './join';
 
@@ -9,8 +10,8 @@ const name = input('name'),
 const error = $('#error');
 const go = button('go');
 const rounds = $<HTMLOutputElement>('#rounds');
+let mode: Mode = 'standard';
 let creating = false,
-  party = false,
   joinCode = '',
   createCode = '';
 name.value = localStorage.getItem('nickname') ?? '';
@@ -39,8 +40,8 @@ toggle('join', 'create', (create) => {
   $('#settings').hidden = button('dice').hidden = !create;
   go.textContent = create ? 'Create room' : 'Join room';
 });
-toggle('standard', 'party', (on) => {
-  party = on;
+toggle('standard', 'hard', (on) => {
+  mode = on ? 'hard' : 'standard';
   $('#explain').textContent = on ? 'Blend any color. Closer guesses score more.' : 'Pick a square on the color grid.';
 });
 function step(n: number) {
@@ -61,7 +62,7 @@ form.onsubmit = async (event) => {
   const observer = watch.checked,
     nickname = name.value.trim();
   if (!observer) localStorage.setItem('nickname', nickname);
-  const settings = { room, mode: party ? 'party' : 'standard', rounds: +rounds.value };
+  const settings = { room, mode, rounds: +rounds.value };
   error.textContent = '';
   go.textContent = 'Connecting…';
   form.inert = true;
