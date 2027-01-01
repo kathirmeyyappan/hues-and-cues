@@ -34,13 +34,21 @@
           <div id="hints"></div>
         </div>
         <div class="stage">
-          <div
-            id="map"
-            role="application"
-            aria-label="Color board. Use arrow keys to move, then press Enter to confirm."
-          >
-            <canvas></canvas>
-            <div id="markers"></div>
+          <div class="viewport">
+            <div
+              id="map"
+              role="application"
+              aria-label="Color board. Use arrow keys to move, then press Enter to confirm."
+            >
+              <canvas></canvas>
+              <div id="markers"></div>
+            </div>
+            <canvas
+              id="space"
+              hidden
+              tabindex="0"
+              aria-label="RGB space. Drag or use the arrow keys to rotate."
+            ></canvas>
           </div>
           <div id="lobby" class="panel" hidden>
             <p>Room code</p>
@@ -57,11 +65,20 @@
             </div>
           </form>
         </div>
-        <label id="slice" hidden
-          >Saturation<span class="track"
-            ><input type="range" id="sat" min="0" max="1000" aria-label="Saturation" /><span id="depth"></span></span
-          ><output></output
-        ></label>
+        <div id="tools" hidden>
+          <div class="views" role="group" aria-label="Color view">
+            <button id="hsl">HSL map</button>
+            <button id="rgb">RGB space</button>
+          </div>
+          <label id="slice" hidden
+            >Saturation<span class="track"
+              ><input type="range" id="sat" min="0" max="1000" aria-label="Saturation" /><span id="depth"></span></span
+            ><output></output
+          ></label>
+          <label id="orbit" hidden
+            >Zoom <input type="range" min="100" max="320" value="100" id="zoom" /><span>Drag to rotate</span></label
+          >
+        </div>
         <footer>
           <div id="chip" hidden></div>
           <div id="prompt" role="status"></div>

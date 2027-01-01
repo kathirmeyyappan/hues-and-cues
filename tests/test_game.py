@@ -24,6 +24,13 @@ class Rules(unittest.TestCase):
             [points((0, 0, 1), (0, k / 510, 1)) for k in [0, 32, 64, 128, 180]], [100, 84, 50, 6, 0]
         )
 
+    def test_party_bonus_boundary_includes_rounded_fifties(self):
+        self.start("party")
+        radius = self.game.view("A")["bonusRadius"]
+        target = (0, 0, 1)
+        self.assertEqual(points(target, (0, (radius - 0.001) / 510, 1)), 50)
+        self.assertEqual(points(target, (0, (radius + 0.001) / 510, 1)), 49)
+
     def test_private_then_public(self):
         self.start()
         g = self.game

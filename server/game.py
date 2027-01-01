@@ -17,6 +17,8 @@ class Settings(BaseModel):
 COLUMNS, ROWS = 30, 16
 RADIUS = 18
 HALF_SCORE = 64
+# The lowest raw score that rounds to 50 is 49.5.
+BONUS_RADIUS = HALF_SCORE * math.sqrt(-math.log2(49.5 / 100))
 SECONDS = {"choose": 60, "guess": 45, "encore": 30}
 Point = tuple[float, ...]
 
@@ -180,6 +182,7 @@ class Game:
             "choices": self.choices if own and self.phase == "choose" else [],
             "target": self.target if public or own else None,
             "radius": RADIUS,
+            "bonusRadius": BONUS_RADIUS,
             "guesses": [
                 {"name": who, "pass": n, "point": pt, "points": points(self.target, pt) if public else None}
                 for (who, n), pt in self.guesses.items()
