@@ -1,4 +1,5 @@
 .bar,
+.utilities,
 .meta,
 .scores,
 .actions,
@@ -20,6 +21,20 @@ footer,
 }
 .bar h1 {
   font-size: clamp(12px, 1.6vw, 22px);
+}
+#sound {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--mint);
+}
+#sound[aria-pressed='false'] {
+  color: var(--muted);
+}
+#sound[aria-pressed='false'] .waves,
+#sound[aria-pressed='true'] .muted {
+  display: none;
 }
 .bar small {
   font-size: 0.54em;
@@ -95,6 +110,7 @@ footer,
 #hints {
   font: clamp(15px, 1.65vw, 28px)/1.4 var(--pixel);
   color: var(--gold);
+  overflow-wrap: anywhere;
 }
 #hints:empty {
   display: none;
@@ -306,6 +322,10 @@ canvas,
   font-size: clamp(12px, 2vw, 16px);
   text-wrap: balance;
 }
+#ballot #hints {
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--line);
+}
 #tally {
   color: #ffabb1;
   font-size: clamp(24px, 3vw, 30px);
@@ -382,6 +402,56 @@ canvas,
 }
 #say:has(.choice) {
   grid-template-columns: 1fr 1fr auto;
+}
+.encore .headline {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+}
+.encore #status {
+  flex-shrink: 0;
+}
+.encore .stage {
+  display: flex;
+  flex-direction: column;
+}
+.encore #say {
+  order: -1;
+  background: #171332;
+  border: 2px solid var(--mint);
+  margin: 0 -4px 16px;
+  padding: 12px;
+}
+#encore {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#encore strong {
+  color: var(--mint);
+  font: clamp(10px, 1.05vw, 15px)/1.5 var(--pixel);
+}
+#auto-reveal {
+  color: var(--muted);
+  font-size: 20px;
+}
+#auto-reveal #clock {
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .encore #say {
+    animation: invite-cue 400ms ease-out;
+  }
+  @keyframes invite-cue {
+    from {
+      background: #28505a;
+      transform: translateY(-6px);
+    }
+  }
 }
 #choices {
   display: flex;
@@ -556,10 +626,13 @@ aside {
   font: 24px/1 VT323;
 }
 @media (min-width: 881px) {
+  #game:has(.encore) {
+    --cue-height: 92px;
+  }
   #game {
     --side: clamp(245px, 21vw, 350px);
     grid-template-columns: minmax(0, 1fr) var(--side);
-    width: min(94%, 1570px, calc((100dvh - 377px) * 1.875 + var(--side) + 60px));
+    width: min(94%, 1570px, calc((100dvh - 377px - var(--cue-height, 0px)) * 1.875 + var(--side) + 60px));
     min-width: 810px;
   }
   .badge {
@@ -581,7 +654,7 @@ aside {
   #game {
     gap: 12px;
     margin: 12px auto;
-    width: min(94%, calc((100dvh - 322px) * 1.875 + var(--side) + 56px));
+    width: min(94%, calc((100dvh - 322px - var(--cue-height, 0px)) * 1.875 + var(--side) + 56px));
   }
   .headline {
     min-height: 70px;
@@ -678,12 +751,16 @@ aside {
   }
 }
 @media (max-width: 560px) {
+  .bar,
+  .utilities {
+    gap: 6px;
+  }
   .bar .help {
     font-size: 0;
     gap: 0;
   }
   .bar h1 {
-    font-size: 14px;
+    font-size: min(4vw, 14px);
   }
   #mode {
     font-size: 9px;
@@ -731,6 +808,12 @@ aside {
   }
   .meta {
     gap: 9px;
+  }
+  #auto-reveal {
+    font-size: 17px;
+  }
+  #auto-reveal #clock {
+    font-size: 10px;
   }
   #depth .pin {
     width: 14px;

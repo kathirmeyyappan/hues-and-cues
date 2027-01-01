@@ -116,7 +116,7 @@ export function reveal(s: State, finish: () => void) {
         row.classList.add('receiving');
         row.scrollIntoView({ block: 'nearest' });
         if (!s.rejected) {
-          $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Sayer bonus');
+          $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Color picker bonus');
           $('#prompt').textContent =
             'points' in award
               ? party

@@ -2,6 +2,7 @@ import { $, button, input } from './ui';
 import { board, color, highlight, preview } from './board';
 import { type State, type Point, numberOf, signed, voteTally } from './state';
 import { reveal } from './reveal';
+import { cueAlert } from './sound';
 import { setView, resetSpace, showSpace } from './space';
 import './room.css';
 
@@ -96,7 +97,7 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
       const details = element('div', '');
       details.append(element('span', p.name, 'name'));
       if (p.name === s.you) row.className = 'me';
-      const label = p.name === s.sayer ? 'Sayer' : p.name === s.host ? 'Host' : p.name === s.you ? 'You' : '';
+      const label = p.name === s.sayer ? 'Color picker' : p.name === s.you ? 'You' : '';
       const guesses = s.guesses.filter((g) => g.name === p.name);
       const line = element('div', p.online ? label : 'Away', 'label');
       for (const g of guesses) {
@@ -116,7 +117,7 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
       return row;
     }),
   );
-  $('#audience').textContent = s.watching + ' watching' + (!s.host ? ' · Observer host' : '');
+  $('#audience').textContent = s.watching + ' watching';
   return sorted.filter((p) => p.score === sorted[0].score).map((p) => p.name);
 }
 
@@ -137,7 +138,10 @@ function compose(s: State) {
   selected = -1;
   cue.value = '';
   cue.placeholder = first ? 'One-word cue' : 'One or two words';
+  cue.ariaLabel = first ? 'First cue, one word' : 'Second cue, one or two words';
+  $('#encore').hidden = first;
   button('skip').hidden = first;
+  button('send').textContent = first ? 'Send cue' : 'Send cue 2';
   button('send').disabled = first;
   $('#choices').replaceChildren(
     ...s.choices.map((pt, i) => {
@@ -218,7 +222,18 @@ function show(s: State) {
   const voting = phase === 'vote' || phase === 'invalid';
   $('#ballot').hidden = !voting;
   say.hidden = !(own && (phase === 'choose' || phase === 'encore'));
-  if (!say.hidden && next) compose(s);
+  if (next) {
+    const encore = own && phase === 'encore';
+    $('.play').classList.toggle('encore', encore);
+    $(encore ? '#auto-reveal' : '.meta').append($('#clock'));
+    if (voting) $('#ballot').prepend($('#hints'));
+    else $('.headline').append($('#hints'));
+    if (!say.hidden) compose(s);
+    if (encore) {
+      cueAlert();
+      say.scrollIntoView({ block: 'nearest' });
+    }
+  }
   $('#hints').textContent = voting || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
   const status = $('#status'),
     prompt = $('#prompt'),
@@ -243,7 +258,7 @@ function show(s: State) {
           ? 'You need at least two players.'
           : s.hosting
             ? 'Everyone here?'
-            : 'Waiting for the host to start.';
+            : 'Waiting for the game to start.';
       if (s.hosting) {
         offer('Start game', 'start');
         action.disabled = players.length < 2;
@@ -292,17 +307,19 @@ function show(s: State) {
           ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')
           : players.length === 2
             ? 'One vote alone can’t reject a hint.'
-            : 'Two invalid votes cost the sayer ' + penalty + ' and skip this turn.';
+            : 'Two invalid votes cost the color picker ' + penalty + ' and skip this turn.';
       break;
     }
     case 'guess':
-      status.textContent = own && rgb ? progress : sayer + ' · Cue ' + hints.length;
+      status.textContent = own
+        ? progress + (hints.length === 1 ? ' · Cue 2 is next' : '')
+        : sayer + ' · Cue ' + hints.length;
       if (mine) swatch(mine.point);
-      if (!active) prompt.textContent = (mine ? 'Locked in!  ' : own ? 'Your target  ·  ' : '') + progress;
+      if (!active) prompt.textContent = own ? 'Your target' : (mine ? 'Locked in!  ' : '') + progress;
       break;
     case 'encore':
-      status.textContent = own ? 'Give a second cue or reveal' : 'Waiting for ' + sayer + ' to decide';
-      prompt.textContent = own ? 'Your target  ·  ' + progress : 'There may be a second guess.';
+      status.textContent = own ? 'First cue' : 'Waiting for ' + sayer + ' to decide';
+      prompt.textContent = own ? 'Your target  ·  ' + progress : 'The color picker can send cue 2 or reveal now.';
       break;
     default:
       if (animate) break;
@@ -318,7 +335,7 @@ function show(s: State) {
           ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
           : 'Time ran out. No points this turn.';
       if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
-      else if (phase === 'reveal' && !s.rejected) prompt.textContent += '  ·  Waiting for host';
+      else if (phase === 'reveal' && !s.rejected) prompt.textContent += '  ·  Waiting for the next turn';
   }
   board(s, active, (point, conflict) => {
     prompt.classList.toggle('warning', !!conflict);
