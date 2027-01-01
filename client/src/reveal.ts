@@ -75,8 +75,8 @@ export function reveal(s: State, finish: () => void) {
   skip.hidden = false;
   skip.textContent = 'Skip';
   skip.onclick = finish;
-  $('#status').textContent = s.rejected ? s.sayer + ' · Cue rejected' : 'Color revealed';
-  $('#prompt').textContent = s.rejected ? 'Two invalid votes · Turn skipped' : 'Target color';
+  $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : 'Color revealed';
+  $('#prompt').textContent = s.rejected ? '2/2 voted invalid · Turn skipped' : 'Target color';
   if (party && !s.rejected) $('#slice').dataset.distance = '50+ pts inside the sphere';
 
   function tick(now: number) {

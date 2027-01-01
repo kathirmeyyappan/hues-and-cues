@@ -206,10 +206,11 @@ function show(s: State) {
     : settings.rounds + ' turn' + (settings.rounds === 1 ? '' : 's') + ' each';
   $('#role').textContent = you ?? 'Observer';
   $('#lobby').hidden = phase !== 'lobby';
-  $('#ballot').hidden = phase !== 'vote';
+  const voting = phase === 'vote' || phase === 'invalid';
+  $('#ballot').hidden = !voting;
   say.hidden = !(own && (phase === 'choose' || phase === 'encore'));
   if (!say.hidden && next) compose(s);
-  $('#hints').textContent = phase === 'vote' || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
+  $('#hints').textContent = voting || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
   const status = $('#status'),
     prompt = $('#prompt'),
     chip = $('#chip');
@@ -243,20 +244,30 @@ function show(s: State) {
       status.textContent = own ? 'You’re the sayer' : 'Waiting for ' + sayer + ' to pick a color';
       prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
       break;
-    case 'vote': {
+    case 'vote':
+    case 'invalid': {
+      const invalid = phase === 'invalid';
       const eligible = !!you && !own;
-      status.textContent = sayer + ' · Cue ' + hints.length + ' · ' + s.voted + '/' + (players.length - 1) + ' voted';
-      $('#ballot .actions').hidden = !eligible || s.vote !== null;
+      status.textContent = sayer + ' · Cue ' + hints.length;
+      $('#ballot').classList.toggle('invalid', invalid);
+      $('#tally').textContent = s.invalidVotes + '/2 voted invalid';
+      $('#ballot .actions').hidden = invalid || !eligible || s.vote !== null;
+      $('#ballot p').hidden = invalid;
+      if (invalid) {
+        $('#question').textContent = 'Hint invalid';
+        prompt.textContent = sayer + ' will lose 50 points and skip this turn.';
+        break;
+      }
       $('#question').textContent = !eligible
         ? 'Voting in progress'
         : s.vote === null
-          ? 'Is this cue valid?'
+          ? 'Is this hint valid?'
           : s.vote
             ? 'You voted valid'
             : 'You voted invalid';
       prompt.textContent =
         players.length === 2
-          ? 'One vote alone can’t reject a cue.'
+          ? 'One vote alone can’t reject a hint.'
           : 'Two invalid votes cost the sayer 50 pts and skip this turn.';
       break;
     }
@@ -275,7 +286,7 @@ function show(s: State) {
         phase === 'finished'
           ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!')
           : s.rejected
-            ? 'Cue rejected'
+            ? 'Hint invalid'
             : 'Color revealed';
       prompt.textContent = s.rejected
         ? sayer + ' lost 50 pts · Turn skipped'

@@ -21,7 +21,7 @@ RADIUS = 18
 HALF_SCORE = 64
 # The lowest raw score that rounds to 50 is 49.5.
 BONUS_RADIUS = HALF_SCORE * math.sqrt(-math.log2(49.5 / 100))
-SECONDS = {"choose": 60, "vote": 10, "guess": 45, "encore": 30}
+SECONDS = {"choose": 60, "vote": 15, "invalid": 3, "guess": 45, "encore": 30}
 BANNED_WORDS = frozenset("""
     black white gray grey red orange yellow green blue purple brown pink violet indigo
     near nearer nearest close closer closest far farther farthest further furthest
@@ -101,9 +101,14 @@ class Game:
     def party(self):
         return self.settings.mode == "party"
 
+    @property
+    def invalid_votes(self):
+        return sum(not vote for vote in self.votes.values())
+
     def enter(self, phase, *, rejected=False):
         self.phase = phase
-        self.votes.clear()
+        if phase != "invalid":
+            self.votes.clear()
         self.rejected = rejected
         self.step += 1
         seconds = 6 if rejected and phase == "reveal" else SECONDS.get(phase, 0)
@@ -157,8 +162,8 @@ class Game:
             if not isinstance(msg.get("valid"), bool):
                 raise ValueError("Vote valid or invalid.")
             self.votes[name] = msg["valid"]
-            if sum(not vote for vote in self.votes.values()) >= 2:
-                return self.reveal(rejected=True)
+            if self.invalid_votes >= 2:
+                return self.enter("invalid")
             if len(self.votes) == len(self.players) - 1:
                 self.advance()
             return
@@ -184,6 +189,8 @@ class Game:
     def advance(self):
         if self.phase == "vote":
             self.enter("guess")
+        elif self.phase == "invalid":
+            self.reveal(rejected=True)
         elif self.phase == "guess" and len(self.hints) == 1:
             self.enter("encore")
         elif self.phase == "reveal" and self.rejected:
@@ -223,7 +230,7 @@ class Game:
             "hints": self.hints,
             "rejected": self.rejected,
             "vote": self.votes.get(name),
-            "voted": len(self.votes),
+            "invalidVotes": self.invalid_votes,
             "choices": self.choices if own and self.phase == "choose" else [],
             "target": self.target if public or own else None,
             "radius": RADIUS,

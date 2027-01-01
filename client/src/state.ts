@@ -3,7 +3,7 @@ export type Player = { name: string; online: boolean; score: number; gained: num
 export type Guess = { name: string; pass: number; point: Point; points: number | null };
 export type State = {
   settings: { room: string; mode: 'standard' | 'party'; rounds: number };
-  phase: 'lobby' | 'choose' | 'vote' | 'guess' | 'encore' | 'reveal' | 'finished';
+  phase: 'lobby' | 'choose' | 'vote' | 'invalid' | 'guess' | 'encore' | 'reveal' | 'finished';
   step: number;
   turn: number;
   remaining: number;
@@ -16,7 +16,7 @@ export type State = {
   hints: string[];
   rejected: boolean;
   vote: boolean | null;
-  voted: number;
+  invalidVotes: number;
   choices: Point[];
   target: Point | null;
   guesses: Guess[];

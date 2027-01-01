@@ -171,7 +171,7 @@ class Rules(unittest.TestCase):
         self.assertIs(g.view("B")["vote"], False)
         for who in ["C", None]:
             view = g.view(who)
-            self.assertEqual(view["voted"], 1)
+            self.assertEqual(view["invalidVotes"], 1)
             self.assertIsNone(view["vote"])
             self.assertIsNone(view["target"])
         with self.assertRaisesRegex(ValueError, "Already"):
@@ -190,8 +190,21 @@ class Rules(unittest.TestCase):
         g.advance()
         self.do("A", "next")
         self.do("B", "hint", index=0, text="Pear")
+        self.do("D", "vote", valid=True)
+        self.assertEqual(g.view(None)["invalidVotes"], 0)
         self.do("A", "vote", valid=False)
+        self.assertEqual(g.view("B")["invalidVotes"], 1)
         self.do("C", "vote", valid=False)
+        self.assertEqual(g.phase, "invalid")
+        for who in [None, *g.players]:
+            self.assertEqual(g.view(who)["invalidVotes"], 2)
+        self.assertGreater(g.view(None)["remaining"], 0)
+        self.assertTrue(all(p.score == p.gained == 0 for p in g.players.values()))
+        with self.assertRaises(ValueError):
+            self.do("A", "next")
+        with self.assertRaises(ValueError):
+            self.do("D", "guess", point=[0, 0])
+        g.advance()
         self.assertEqual((g.rejected, g.phase), (True, "reveal"))
         self.assertEqual([p.score for p in g.players.values()], [0, -50, 0, 0])
         self.assertEqual(g.players["B"].gained, -50)
@@ -212,10 +225,13 @@ class Rules(unittest.TestCase):
         self.do("B", "guess", point=list(g.target))
         g.advance()
         self.do("A", "hint", text="Deep sea")
-        self.assertEqual(g.view("B")["voted"], 0)
+        self.assertEqual(g.view("B")["invalidVotes"], 0)
         self.do("C", "vote", valid=False)
         self.assertEqual(g.phase, "vote")
         self.do("B", "vote", valid=False)
+        self.assertEqual(g.phase, "invalid")
+        self.assertEqual(g.view(None)["invalidVotes"], 2)
+        g.advance()
         self.assertEqual([p.score for p in g.players.values()], [-50, 0, 0])
         self.assertFalse(g.guesses)
         self.assertIsNone(g.view(None)["target"])
@@ -228,6 +244,8 @@ class Rules(unittest.TestCase):
             for voter in g.players:
                 if voter != name:
                     self.do(voter, "vote", valid=False)
+            self.assertEqual(g.phase, "invalid")
+            g.advance()
             if name != "C":
                 g.advance()
         self.assertEqual((g.phase, g.deadline), ("finished", 0))
