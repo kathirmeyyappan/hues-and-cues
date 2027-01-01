@@ -9,14 +9,23 @@ export const clamp = (t: number) => Math.max(0, Math.min(1, t));
 export const position = (p: Point): Vec => (p.length === 3 ? rgb(...p) : [p[0] + 0.5, p[1] + 0.5, 0]);
 export const distance = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export type Spot = { pos: Vec; fill: string; seat: number };
+type Orbit = { yaw: number; pitch: number; zoom: number; radius: number; pick: Point | null; blocked: boolean };
+type Collection = { pins: ReadonlySet<Spot>; time: number; combineAt: number };
 
-export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answer: Point, guesses: Spot[]) {
+export function scene(
+  canvas: HTMLCanvasElement,
+  board: HTMLCanvasElement,
+  answer: Point | null,
+  guesses: Spot[],
+  bonusRadius: number,
+) {
   const ctx = canvas.getContext('2d')!;
-  const party = answer.length === 3;
-  const target = position(answer);
+  const party = answer?.length !== 2;
+  const cube: Vec = [127.5, 127.5, 127.5];
+  const target = answer ? position(answer) : cube;
   const ink = '#100c26';
   const gold = '#ffdc80';
-  const tint = color(answer);
+  const tint = answer ? color(answer) : 'transparent';
   const grid = Array.from({ length: party ? 1000 : 0 }, (_, i) => {
     const p: Vec = [i % 10, Math.floor(i / 10) % 10, Math.floor(i / 100)];
     const pos = p.map((v) => v * (255 / 9)) as Vec;
@@ -70,7 +79,20 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
   for (const spot of [null, ...guesses, null]) views.push(camera(spot, views.at(-1)!.yaw + 0.22));
   views.push({ ...wide, yaw: views.at(-1)!.yaw });
 
-  return (index: number, progress: number, time: number): Screen => {
+  const rings =
+    party && answer
+      ? [0, 1, 2].map((axis) =>
+          Array.from({ length: 72 }, (_, i) => {
+            const angle = (i * Math.PI) / 36;
+            const p: Vec = [...target];
+            p[axis] += Math.cos(angle) * bonusRadius;
+            p[(axis + 1) % 3] += Math.sin(angle) * bonusRadius;
+            return p;
+          }),
+        )
+      : [];
+
+  return (index: number, progress: number, time: number, collection: Collection | null, orbit?: Orbit): Screen => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
     const scale = Math.min(devicePixelRatio, 2);
@@ -82,10 +104,13 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
     const prev = views[index + 1],
       next = views[index + 2];
     const arc = index > 0 && index <= guesses.length ? Math.sin(Math.PI * progress) : 0;
-    const span = mix(prev.span, next.span, progress) * (1 + 0.34 * arc);
-    const center = next.center.map((v, i) => mix(prev.center[i], v, progress));
-    const yaw = mix(prev.yaw, next.yaw, progress) + 0.28 * Math.sin(time * 1.23);
-    const pitch = 0.38 + 0.14 * Math.sin(1.4 * time);
+    const span = orbit === undefined ? mix(prev.span, next.span, progress) * (1 + 0.34 * arc) : 510 / orbit.zoom;
+    const pivot = orbit?.pick ? position(orbit.pick) : target;
+    const center = orbit
+      ? cube.map((v, i) => mix(v, pivot[i], clamp((orbit.zoom - 1) * 1.5)))
+      : next.center.map((v, i) => mix(prev.center[i], v, progress));
+    const yaw = orbit?.yaw ?? mix(prev.yaw, next.yaw, progress) + 0.28 * Math.sin(time * 1.23);
+    const pitch = orbit?.pitch ?? 0.38 + 0.14 * Math.sin(1.4 * time);
     const cosYaw = Math.cos(yaw),
       sinYaw = Math.sin(yaw),
       cosPitch = Math.cos(pitch),
@@ -105,6 +130,39 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
       return [w / 2 + (x * cosYaw - z * sinYaw) * k, h / 2 - (y * cosPitch - depth * sinPitch) * k];
     }
 
+    function sphere(point: Vec, size: number, color: string) {
+      const depth =
+        ((point[0] - center[0]) * sinYaw + (point[2] - center[2]) * cosYaw) * cosPitch +
+        (point[1] - center[1]) * sinPitch;
+      // The silhouette of a sphere off the camera axis is an ellipse.
+      const focal = h / 0.42;
+      const ratio = size / (span / 0.42 - depth);
+      if (ratio <= 0 || ratio >= 1) return 0;
+      const origin = project(point);
+      const stretch = 1 / (1 - ratio * ratio);
+      const dx = origin[0] - w / 2,
+        dy = origin[1] - h / 2;
+      const b = focal * ratio * Math.sqrt(stretch);
+      const a = b * Math.sqrt(1 + (stretch * (dx * dx + dy * dy)) / (focal * focal));
+      ctx.save();
+      ctx.translate(w / 2 + dx * stretch, h / 2 + dy * stretch);
+      ctx.rotate(Math.atan2(dy, dx));
+      const shell = ctx.createRadialGradient(0, 0, 0, 0, 0, a);
+      shell.addColorStop(0, color + '09');
+      shell.addColorStop(0.8, color + '1f');
+      shell.addColorStop(1, color + '5a');
+      ctx.beginPath();
+      ctx.ellipse(0, 0, a, b, 0, 0, 2 * Math.PI);
+      ctx.fillStyle = shell;
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.restore();
+      return b;
+    }
+
+    const bubbles = new Map<Spot, number>();
     const focus = guesses[index];
     const origin = project(target);
     const at = focus ? project(focus.pos) : origin;
@@ -121,7 +179,6 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
         const size = 1.5 + 1.6 * clamp(1 - span / 420);
         ctx.fillRect(x, y, size, size);
       }
-      ctx.globalAlpha = 1;
       ctx.globalAlpha = clamp((span - 125) / 110);
       for (let i = 0; i < 8; i++) {
         const corner: Vec = [(i & 1) * 255, ((i >> 1) & 1) * 255, (i >> 2) * 255];
@@ -133,7 +190,17 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
         }
       }
       ctx.globalAlpha = 1;
-      for (const g of guesses) line(origin, project(g.pos), '#c9caff35');
+      if (answer) sphere(target, bonusRadius, '#60ffcc');
+      if (orbit?.radius) for (const g of guesses) bubbles.set(g, sphere(g.pos, orbit.radius, '#ff93b9'));
+      for (const ring of rings) {
+        ctx.beginPath();
+        for (const p of ring) ctx.lineTo(...project(p));
+        ctx.closePath();
+        ctx.strokeStyle = '#7dffe462';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      if (answer) for (const g of guesses) line(origin, project(g.pos), '#c9caff35');
       if (focus) {
         const corner: Vec = [...target];
         ctx.setLineDash([4, 5]);
@@ -146,14 +213,7 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
         line(origin, at, gold, 1.6);
         halo(at, radius * 3, focus.fill);
       }
-      halo(origin, radius * (5 + pulse), tint);
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.ellipse(...origin, radius * 2.4, radius * 0.9, time * 0.6 + (i * Math.PI) / 3, 0, Math.PI * 2);
-        ctx.strokeStyle = '#ffefba75';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
+      if (answer) halo(origin, radius * (5 + pulse), tint);
     } else {
       ctx.drawImage(board, left, top, 30 * sx, 16 * syBoard);
       const x = origin[0] - 1.5 * sx,
@@ -171,27 +231,45 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
       ctx.strokeRect(x, y, 3 * sx, 3 * syBoard);
     }
 
-    circle(origin, radius + 5 + 2 * pulse, tint, gold, 3);
-    circle(origin, radius + 2, 'transparent', ink, 2);
-    if (party) {
-      const glint = ctx.createRadialGradient(
-        origin[0] - radius * 0.35,
-        origin[1] - radius * 0.45,
-        0,
-        ...origin,
-        radius + 2,
-      );
-      glint.addColorStop(0, '#ffffffee');
-      glint.addColorStop(0.48, 'transparent');
-      glint.addColorStop(1, '#130e364a');
-      circle(origin, radius + 2, glint);
+    if (answer) {
+      circle(origin, radius + 5 + 2 * pulse, tint, gold, 3);
+      circle(origin, radius + 2, 'transparent', ink, 2);
+      if (party) {
+        const glint = ctx.createRadialGradient(
+          origin[0] - radius * 0.35,
+          origin[1] - radius * 0.45,
+          0,
+          ...origin,
+          radius + 2,
+        );
+        glint.addColorStop(0, '#ffffffee');
+        glint.addColorStop(0.48, 'transparent');
+        glint.addColorStop(1, '#130e364a');
+        circle(origin, radius + 2, glint);
+      }
     }
-    function pin(g: Spot) {
-      const p = project(g.pos);
-      const r = radius * (focus === g ? 0.94 : 0.73);
-      ctx.globalAlpha = focus && g !== focus ? 0.55 : 1;
+    function pin(g: Spot, p = project(g.pos), collecting = false) {
+      const inRange = party && !!answer && distance(g.pos, target) <= bonusRadius;
+      const r = radius * (collecting || focus === g ? 0.94 : 0.73);
+      const stroke = collecting || focus === g ? gold : inRange ? '#60ffcc' : 'white';
+      ctx.globalAlpha = collecting
+        ? 1
+        : collection || (orbit && answer && !inRange)
+          ? 0.43
+          : focus && g !== focus
+            ? 0.55
+            : 1;
+      // At overview scale a numbered pin can cover its entire lock.
+      const bubble = bubbles.get(g);
+      if (bubble && bubble < r + 5) {
+        const label: Screen = [p[0], p[1] + (p[1] < 45 ? 1 : -1) * (bubble + r + 6)];
+        line(p, label, stroke);
+        circle(p, 2, g.fill, stroke);
+        p = label;
+      }
+      if (collecting) circle(p, r + 6, 'transparent', stroke, 2);
       circle(p, r + 1.5, ink, ink, 2);
-      circle(p, r, party ? g.fill : ink, focus === g ? gold : 'white', 2);
+      circle(p, r, party ? g.fill : ink, stroke, 2);
       ctx.font = Math.round(r * 1.55) + 'px VT323';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -201,10 +279,87 @@ export function scene(canvas: HTMLCanvasElement, board: HTMLCanvasElement, answe
       ctx.fillStyle = 'white';
       ctx.fillText(String(g.seat), ...p);
     }
-    for (const g of guesses) if (g !== focus) pin(g);
+    for (const g of guesses) if (g !== focus && !collection?.pins.has(g)) pin(g);
     if (focus) pin(focus);
     ctx.globalAlpha = 1;
     if (focus) circle(at, radius * (1.4 + 0.18 * pulse), 'transparent', gold, 2);
+    if (orbit?.pick) {
+      const draft = project(position(orbit.pick));
+      circle(draft, radius, color(orbit.pick), ink, 4);
+      circle(draft, radius + 3, 'transparent', orbit.blocked ? '#ff4967' : gold, 3);
+    }
+    if (orbit) {
+      ctx.font = '18px VT323';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 4;
+      function key(label: string, x: number, fill: string) {
+        ctx.strokeText(label, x, 8);
+        ctx.fillStyle = fill;
+        ctx.fillText(label, x, 8);
+      }
+      if (answer) key('50+ pts', 10, '#60ffcc');
+      if (bubbles.size) key('Locked', answer ? 85 : 10, '#ff93b9');
+    }
+    if (collection) {
+      const { pins, time: ms, combineAt } = collection;
+      const size = Math.min(38, w / 11);
+      const cx = w / 2,
+        cy = h / 2;
+      const gatherX = cx - (party ? size * 1.6 : 0);
+      ctx.fillStyle = 'rgba(10,7,31,' + 0.57 * clamp((ms - 500) / 600) + ')';
+      ctx.fillRect(0, 0, w, h);
+      if (ms < 1350) {
+        let i = 0;
+        for (const g of pins) {
+          const [x, y] = project(g.pos);
+          const delay = (150 * i) / Math.max(1, pins.size - 1);
+          const u = clamp((ms - 720 - delay) / 480);
+          const arc = Math.sin(u * Math.PI);
+          const p: Screen = [
+            mix(x, gatherX, u) + Math.cos(i * 2.4) * radius * 2 * arc,
+            mix(y, cy, u) - radius * 3 * arc,
+          ];
+          i++;
+          line([x, y], p, '#ffdb7b8c', 2);
+          pin(g, p, true);
+        }
+      } else if (ms < combineAt) {
+        const pop = clamp((ms - 1350) / 140);
+        const collide = clamp((ms - combineAt + 230) / 230) ** 2;
+        const enter = clamp((ms - 1480) / 240);
+        ctx.font = size + 'px "Press Start 2P"';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = ink;
+        ctx.fillStyle = gold;
+        const x = mix(gatherX, cx, collide);
+        ctx.globalAlpha = pop;
+        ctx.strokeText(String(pins.size), x, cy);
+        ctx.fillText(String(pins.size), x, cy);
+        if (party) {
+          const x = mix(cx + size * (1.1 + 4 * (1 - enter) ** 2), cx, collide);
+          ctx.globalAlpha = enter;
+          ctx.fillStyle = '#60ffcc';
+          ctx.strokeText('×50', x, cy);
+          ctx.fillText('×50', x, cy);
+        }
+        ctx.globalAlpha = 1;
+      } else {
+        const burst = clamp((ms - combineAt) / 450);
+        ctx.globalAlpha = 1 - burst;
+        for (let i = 0; i < 18; i++) {
+          const angle = (i * Math.PI) / 9;
+          const d = size * (0.7 + (3 + (i % 3)) * burst);
+          ctx.fillStyle = i % 2 ? gold : '#60ffcc';
+          ctx.fillRect(cx + Math.cos(angle) * d, cy + Math.sin(angle) * d, 5, 5);
+        }
+        ctx.globalAlpha = 1;
+      }
+      return [cx, cy];
+    }
     return at;
   };
 }

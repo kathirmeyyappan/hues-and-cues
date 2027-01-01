@@ -18,5 +18,6 @@ export type State = {
   target: Point | null;
   guesses: Guess[];
   radius: number;
+  bonusRadius: number;
 };
 export const numberOf = (s: State, name: string) => s.players.findIndex((p) => p.name === name) + 1;

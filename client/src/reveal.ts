@@ -11,6 +11,8 @@ function awards(s: State) {
     return { ...g, pos, seat: numberOf(s, g.name), fill: color(g.point), distance: distance(pos, target) };
   });
   guesses.sort((a, b) => a.points! - b.points! || b.distance - a.distance);
+  const qualifying = guesses.filter((g) => g.points! >= (party ? 50 : 2));
+  const pins = new Set(party ? new Map(qualifying.map((g) => [g.seat, g])).values() : qualifying);
   const earned = new Map<string, number>();
   const queue = guesses.map((g) => {
     const previous = earned.get(g.name) ?? 0;
@@ -20,7 +22,7 @@ function awards(s: State) {
     return { ...g, previous, amount: total - previous, after: player.score - player.gained + total };
   });
   const sayer = s.players.find((p) => p.name === s.sayer)!;
-  return { guesses, queue: [...queue, { name: sayer.name, pass: 0, amount: sayer.gained, after: sayer.score }] };
+  return { guesses, pins, queue: [...queue, { name: sayer.name, pass: 0, amount: sayer.gained, after: sayer.score }] };
 }
 
 function rankPlayers(rows: HTMLElement[]) {
@@ -35,16 +37,20 @@ function rankPlayers(rows: HTMLElement[]) {
 }
 
 export function reveal(s: State, finish: () => void) {
-  const { guesses, queue } = awards(s);
+  const { guesses, pins, queue } = awards(s);
+  const party = s.settings.mode === 'party';
   const layer = document.createElement('canvas');
   const flyer = document.createElement('span');
   const game = $('#game');
   const rows = new Map(s.players.map((p) => [p.name, $('#players [data-seat="' + numberOf(s, p.name) + '"]')]));
   const skip = button('action');
-  const draw = scene(layer, $<HTMLCanvasElement>('#map canvas'), s.target!, guesses);
+  const draw = scene(layer, $<HTMLCanvasElement>('#map canvas'), s.target!, guesses, s.bonusRadius);
   const intro = 1250,
     outro = 750;
   const duration = Math.max(740, Math.min(1550, 12500 / queue.length));
+  const bonusStart = intro + guesses.length * duration;
+  const combineAt = party ? 2400 : 1700;
+  const bonusDuration = pins.size ? combineAt + 1220 : 1550;
   const start = performance.now();
   let frame = 0,
     current = -1,
@@ -63,16 +69,24 @@ export function reveal(s: State, finish: () => void) {
   skip.onclick = finish;
   $('#status').textContent = 'Color revealed';
   $('#prompt').textContent = 'Target color';
+  if (party) $('#slice').dataset.distance = '50+ pts inside the sphere';
 
   function tick(now: number) {
     const elapsed = now - start;
-    const index = elapsed < intro ? -1 : Math.min(queue.length, Math.floor((elapsed - intro) / duration));
-    const award = queue[index];
-    const end = elapsed - intro - duration * queue.length;
+    const bonusTime = elapsed - bonusStart;
+    const end = bonusTime - bonusDuration;
     if (end >= outro + 1450) return finish();
-    const t = clamp(index < 0 ? elapsed / intro : award ? (elapsed - intro) / duration - index : end / outro);
+    const progress = (elapsed - intro) / duration;
+    const index = end >= 0 ? queue.length : Math.max(-1, Math.min(guesses.length, Math.floor(progress)));
+    const award = queue[index];
+    const bonus = index === guesses.length;
+    let t = progress - index;
+    if (index < 0) t = clamp(elapsed / intro);
+    if (bonus) t = clamp(bonusTime / 1550);
+    if (!award && index >= 0) t = clamp(end / outro);
     const move = clamp(t / (award ? 0.39 : 1));
-    const [x, y] = end >= outro ? [0, 0] : draw(index, move * move * (3 - 2 * move), elapsed / 1000);
+    const collection = bonus && pins.size ? { pins, time: bonusTime, combineAt } : null;
+    const [x, y] = end >= outro ? [0, 0] : draw(index, move * move * (3 - 2 * move), elapsed / 1000, collection);
     layer.style.opacity = String(index < 0 ? clamp(t * 5) : award ? 1 : clamp((1 - t) * 3));
 
     if (index !== current) {
@@ -96,9 +110,16 @@ export function reveal(s: State, finish: () => void) {
         $('#prompt').textContent =
           'points' in award
             ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
-            : 'Sayer bonus';
-        if ('distance' in award) $('#slice').dataset.distance = 'RGB distance · ' + award.distance.toFixed(1);
-        else delete $('#slice').dataset.distance;
+            : party
+              ? pins.size + (pins.size === 1 ? ' player' : ' players') + ' at 50+ pts'
+              : pins.size + (pins.size === 1 ? ' guess' : ' guesses') + ' in frame';
+        if (party)
+          $('#slice').dataset.distance =
+            'distance' in award
+              ? 'RGB ' +
+                award.distance.toFixed(1) +
+                (award.points! >= 50 ? ' · Inside 50+ zone' : ' · Outside 50+ zone')
+              : '50+ pts inside the sphere';
         flyer.textContent = '+' + award.amount;
         flyer.classList.toggle('zero', !award.amount);
       } else {
@@ -113,15 +134,16 @@ export function reveal(s: State, finish: () => void) {
       rankPlayers([...s.players].sort((a, b) => b.score - a.score).map((p) => rows.get(p.name)!));
     }
     if (award) {
-      const flight = clamp((t - 0.4) / 0.42);
-      const hit = clamp((t - 0.82) / 0.18);
-      flyer.hidden = t < 0.34 || t >= 0.82;
+      const flight = collection ? clamp((end + 920) / 650) : clamp((t - 0.4) / 0.42);
+      const hit = collection ? clamp((end + 270) / 270) : clamp((t - 0.82) / 0.18);
+      const pop = collection ? clamp((bonusTime - combineAt) / 100) : clamp((t - 0.34) / 0.05);
+      flyer.hidden = !pop || flight === 1;
       if (!flyer.hidden) {
         const rect = layer.getBoundingClientRect();
         const dest = destination.getBoundingClientRect();
         const px = mix(rect.left + x, dest.left + dest.width / 2, flight);
         const py = mix(rect.top + y, dest.top + dest.height / 2, flight * flight) - 84 * Math.sin(Math.PI * flight);
-        const size = Math.min(1, (t - 0.34) / 0.05) * (1.12 - 0.48 * flight);
+        const size = pop * (1.12 - 0.48 * flight + (collection ? 0.42 * (1 - flight) : 0));
         flyer.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%) scale(${size})`;
       }
       if (hit > 0) {

@@ -62,6 +62,7 @@ function paint() {
   const locked = ['guess', 'encore'].includes(state.phase)
     ? state.guesses.map((g) => rgb(...(g.point as [number, number, number])))
     : [];
+  const target = state.target?.length === 3 ? rgb(...state.target) : null;
   const feather = 2.5;
   const outer = state.radius + feather;
   const outerSquared = outer ** 2;
@@ -82,6 +83,9 @@ function paint() {
     if (nearest < outerSquared) {
       const t = Math.min(1, (outer - Math.sqrt(nearest)) / (2 * feather));
       shade -= 0.4 * t * t * (3 - 2 * t);
+    }
+    if (target && (r - target[0]) ** 2 + (g - target[1]) ** 2 + (b - target[2]) ** 2 > state.bonusRadius ** 2) {
+      shade *= 0.72;
     }
     img.data[4 * i] = r * shade;
     img.data[4 * i + 1] = g * shade;
@@ -125,7 +129,7 @@ function pins() {
       depth.append(dot);
     }
   }
-  if (state.target && ['reveal', 'finished'].includes(state.phase)) {
+  if (state.target && (party || ['reveal', 'finished'].includes(state.phase))) {
     if (!party) mark(state.target, 'frame');
     mark(state.target, 'bullseye');
   }
@@ -150,7 +154,6 @@ export function board(s: State, enabled: boolean, onPick: typeof changed) {
   party = s.settings.mode === 'party';
   map.classList.toggle('active', active);
   map.tabIndex = active ? 0 : -1;
-  $('#slice').hidden = !party || ['lobby', 'choose'].includes(s.phase);
   if (!active || reset) pick = null;
   if (reset) {
     saturation = s.target?.[2] ?? 0.78;

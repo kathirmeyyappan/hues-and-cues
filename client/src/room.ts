@@ -2,6 +2,7 @@ import { $, button, input } from './ui';
 import { board, color, highlight } from './board';
 import { type State, type Point, numberOf } from './state';
 import { reveal } from './reveal';
+import { setView, resetSpace, showSpace } from './space';
 import './room.css';
 
 const params = new URLSearchParams(location.search);
@@ -147,6 +148,14 @@ function compose(s: State) {
 }
 
 const action = button('action');
+let preferRGB = false;
+for (const id of ['hsl', 'rgb']) {
+  button(id).onclick = () => {
+    preferRGB = id === 'rgb';
+    show(state);
+  };
+}
+
 let stopReveal: (() => void) | undefined;
 
 function finishReveal() {
@@ -175,6 +184,11 @@ function show(s: State) {
     !matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('#game').classList.toggle('finished', phase === 'finished' && !animate);
   const own = !!you && you === sayer;
+  if (previous?.turn !== s.turn) {
+    preferRGB = own;
+    resetSpace(own);
+  }
+  const rgb = setView(s, preferRGB, animate);
   const mine = guesses.find((g) => g.name === you && g.pass === hints.length);
   const active = phase === 'guess' && !!you && !own && !mine;
   const done = guesses.filter((g) => g.pass === hints.length).length;
@@ -227,7 +241,7 @@ function show(s: State) {
       prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
       break;
     case 'guess':
-      status.textContent = sayer + ' · Cue ' + hints.length;
+      status.textContent = own && rgb ? progress : sayer + ' · Cue ' + hints.length;
       if (mine) swatch(mine.point);
       if (!active) prompt.textContent = (mine ? 'Locked in!  ' : own ? 'Your target  ·  ' : '') + progress;
       break;
@@ -247,8 +261,13 @@ function show(s: State) {
   }
   board(s, active, (point, conflict) => {
     prompt.classList.toggle('warning', !!conflict);
+    if (rgb) showSpace(s, point, !!conflict);
     if (!active) return;
     if (point) swatch(point);
+    if (rgb) {
+      prompt.textContent = conflict ? 'Inside a locked bubble.' : 'Pick on the HSL map.';
+      return;
+    }
     let message = point ? 'Your guess  ·  ' + progress : 'Tap or drag to pick a color.';
     if (conflict) {
       if (settings.mode === 'standard') message = 'Spot taken. Try another.';

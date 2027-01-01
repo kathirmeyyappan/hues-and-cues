@@ -4,6 +4,8 @@
 .actions,
 footer,
 #slice,
+#orbit,
+#tools,
 #invite,
 .label {
   display: flex;
@@ -97,7 +99,8 @@ footer,
 #hints:empty {
   display: none;
 }
-.stage {
+.stage,
+.viewport {
   position: relative;
 }
 #map {
@@ -180,7 +183,7 @@ canvas,
     inset 0 0 0 2px var(--ink);
   pointer-events: none;
 }
-#slice {
+#tools {
   margin: 20px 0 0;
   color: var(--muted);
   font-size: 21px;
@@ -434,7 +437,7 @@ aside {
     min-height: 66px;
     padding: 8px 0;
   }
-  #slice {
+  #tools {
     margin-top: 16px;
   }
   #chip {
@@ -587,7 +590,7 @@ aside {
   #invite {
     gap: 5px;
   }
-  #slice {
+  #tools {
     font-size: 18px;
     gap: 7px;
   }
@@ -673,5 +676,71 @@ aside {
   }
   .revealing #players .name {
     font-size: 20px;
+  }
+}
+#space {
+  cursor: grab;
+  touch-action: none;
+}
+#space:active {
+  cursor: grabbing;
+}
+#slice,
+#orbit {
+  flex: 1;
+  min-width: 0;
+}
+#zoom {
+  accent-color: var(--mint);
+  flex: 1;
+  min-width: 0;
+}
+.views {
+  display: flex;
+  gap: 2px;
+  background: var(--ink);
+  padding: 2px;
+}
+.views button {
+  padding: 3px 10px;
+  color: var(--muted);
+  font-size: 20px;
+}
+.views button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--mint);
+}
+#game:has(#tools:not([hidden])) #say:has(#skip:not([hidden])) {
+  position: static;
+  transform: none;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) 1fr;
+  margin-top: 12px;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+#say:has(#skip:not([hidden])) #choices:empty {
+  display: none;
+}
+#game:has(#tools:not([hidden])) #say:has(#skip:not([hidden])) h2 {
+  display: none;
+}
+@media (max-width: 680px) {
+  #tools {
+    flex-wrap: wrap;
+  }
+  #orbit,
+  #slice {
+    flex-basis: 100%;
+  }
+  .views {
+    width: 100%;
+  }
+  .views button {
+    flex: 1;
+  }
+  #game:has(#tools:not([hidden])) #say:has(#skip:not([hidden])) {
+    grid-template-columns: 1fr;
   }
 }
