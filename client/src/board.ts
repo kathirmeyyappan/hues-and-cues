@@ -1,7 +1,12 @@
 import { $, input } from './ui';
 import { sound } from './sound';
 import { type Guess, type Point, type State, numberOf } from './state';
+import palette from './standard.csv?raw';
 
+const tiles = palette
+  .trim()
+  .split(/\r?\n/)
+  .map((row) => row.split(','));
 const cols = 30,
   rows = 16;
 const map = $('#map'),
@@ -28,9 +33,7 @@ export function rgb(h: number, l: number, s: number): [number, number, number] {
 
 export function color(point: Point) {
   const [x, y, s] = point;
-  if (s !== undefined) return 'rgb(' + rgb(x, y, s).join(',') + ')';
-  const light = 88 - y * 4.6;
-  return 'hsl(' + ((x * 11 + 350) % 360) + ' ' + (88 - Math.abs(7 - y) * 3) + '% ' + light + '%)';
+  return s === undefined ? tiles[y][x] : 'rgb(' + rgb(x, y, s).join(',') + ')';
 }
 
 function conflictAt(p: Point) {
@@ -41,8 +44,6 @@ function conflictAt(p: Point) {
     return Math.hypot(r - u, g - v, b - w) < state.radius;
   });
 }
-
-const tiles = Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (_, x) => color([x, y])));
 
 export function fitCanvas(canvas: HTMLCanvasElement, scale = devicePixelRatio) {
   const rect = canvas.getBoundingClientRect();

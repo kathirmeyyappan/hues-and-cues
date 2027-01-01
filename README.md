@@ -51,7 +51,7 @@ Use the HTTPS address printed for `join`. Publish the contents of `client/dist` 
 7. Only the color picker sees candidate colors and the target highlighted on the map until reveal. The host advances from a normal reveal. After the final turn, all players tied for the highest total win. Replay returns to the lobby.
 8. Rooms live in memory and expire after two empty minutes or when the server is lost. Finished scores survive separately.
 
-**Standard** uses an original 30 × 16 palette. Each locked square earns 3 for a match, 2 for a neighbor, 1 for the next ring, or 0. Diagonals count. Both guesses score. The color picker earns one per guess inside the 3 × 3 frame.
+**Standard** uses a 30 × 16 palette sampled from [the board photo](https://cld-assets.dick-blick.com/image/upload/f_auto/q_auto/v1748362368/83279-1003-5-4ww.jpg) by averaging the central 16 × 16 pixels of each square. [The color table](client/src/standard.csv) lists rows A–P from top to bottom and columns 1–30 from left to right. Each locked square earns 3 for a match, 2 for a neighbor, 1 for the next ring, or 0. Diagonals count. Both guesses score. The color picker earns one per guess inside the 3 × 3 frame.
 
 **Hard** covers sRGB with a hue and lightness plane and a saturation slider. Drag or use arrows to aim. Numbered pins use the same IDs on the map, slider and scoreboard. Hover a name to bring its guesses forward. Shading shows the slice of each reserved RGB sphere. Your better guess scores 0–100. Each player earning at least 50 gives the color picker 50 once. The server uses `HALF_SCORE = 64` and `RADIUS = 18` in `server/game.py`.
 
