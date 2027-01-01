@@ -1,5 +1,5 @@
 import { $, button, input } from './ui';
-import { board, color, highlight } from './board';
+import { board, color, highlight, preview } from './board';
 import { type State, type Point, numberOf, signed, voteTally } from './state';
 import { reveal } from './reveal';
 import { setView, resetSpace, showSpace } from './space';
@@ -125,6 +125,8 @@ const say = $<HTMLFormElement>('#say'),
   cue = input('cue');
 say.onsubmit = (e) => {
   e.preventDefault();
+  cue.value = cue.value.trim().replace(/\s+/g, ' ');
+  if (!cue.reportValidity()) return;
   send('hint', { text: cue.value, index: selected });
 };
 button('skip').onclick = () => send('reveal');
@@ -134,8 +136,7 @@ function compose(s: State) {
   const first = s.phase === 'choose';
   selected = -1;
   cue.value = '';
-  $('#say h2').textContent = first ? 'Choose a color' : 'One more cue?';
-  cue.placeholder = first ? 'One-word cue' : 'Two-word cue';
+  cue.placeholder = first ? 'One-word cue' : 'One or two words';
   button('skip').hidden = first;
   button('send').disabled = first;
   $('#choices').replaceChildren(
@@ -146,6 +147,7 @@ function compose(s: State) {
       el.style.background = color(pt);
       el.onclick = () => {
         selected = i;
+        preview(pt);
         for (const b of document.querySelectorAll('.choice')) b.ariaPressed = String(el === b);
         button('send').disabled = false;
         cue.focus();
@@ -192,6 +194,7 @@ function show(s: State) {
   $('#game').classList.toggle('rejected', s.rejected);
   $('#game').classList.toggle('finished', phase === 'finished' && !animate);
   const own = !!you && you === sayer;
+  const penalty = settings.mode === 'party' ? '50 points' : '1 point';
   if (previous?.turn !== s.turn) {
     preferRGB = own;
     resetSpace(own);
@@ -247,7 +250,7 @@ function show(s: State) {
       }
       break;
     case 'choose':
-      status.textContent = own ? 'You’re the sayer' : 'Waiting for ' + sayer + ' to pick a color';
+      status.textContent = own ? 'Choose a color' : 'Waiting for ' + sayer + ' to pick a color';
       prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
       break;
     case 'vote':
@@ -255,6 +258,7 @@ function show(s: State) {
       const invalid = phase === 'invalid';
       const eligible = !!you && !own;
       status.textContent = sayer + ' · Cue ' + hints.length;
+      $('#ballot').classList.toggle('sayer', own);
       $('#ballot').classList.toggle('invalid', invalid);
       $('#tally').textContent = voteTally(s);
       $('#voters').replaceChildren(
@@ -269,17 +273,16 @@ function show(s: State) {
             return icon;
           }),
       );
-      $('#ballot .actions').hidden = invalid || !eligible || s.vote !== null;
-      $('#ballot p').hidden = invalid;
+      $('#ballot .actions').hidden = $('#ballot p').hidden = invalid || !eligible || s.vote !== null;
       if (invalid) {
         $('#question').textContent = 'Hint invalid';
-        prompt.textContent = sayer + ' will lose 50 points and skip this turn.';
+        prompt.textContent = sayer + ' will lose ' + penalty + ' and skip this turn.';
         break;
       }
       $('#question').textContent = !eligible
         ? 'Voting in progress'
         : s.vote === null
-          ? 'Is this hint valid?'
+          ? 'Does this hint break the rules?'
           : s.vote
             ? 'You voted valid'
             : 'You voted invalid';
@@ -289,7 +292,7 @@ function show(s: State) {
           ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')
           : players.length === 2
             ? 'One vote alone can’t reject a hint.'
-            : 'Two invalid votes cost the sayer 50 pts and skip this turn.';
+            : 'Two invalid votes cost the sayer ' + penalty + ' and skip this turn.';
       break;
     }
     case 'guess':
@@ -310,7 +313,7 @@ function show(s: State) {
             ? 'Hint invalid'
             : 'Color revealed';
       prompt.textContent = s.rejected
-        ? sayer + ' lost 50 pts · Turn skipped'
+        ? sayer + ' lost ' + penalty + ' · Turn skipped'
         : s.target
           ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
           : 'Time ran out. No points this turn.';

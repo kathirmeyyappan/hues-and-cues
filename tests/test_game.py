@@ -123,10 +123,12 @@ class Rules(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.do(name, "guess", point=pt)
         self.game.advance()
-        with self.assertRaises(ValueError):
-            self.do("A", "hint", text="Tree")
-        self.game.advance()
-        self.assertEqual(self.game.phase, "reveal")
+        for text in ["   ", "A pine tree"]:
+            with self.assertRaises(ValueError):
+                self.do("A", "hint", text=text)
+        self.do("A", "hint", text="  Tree  ")
+        self.assertEqual(self.game.hints, ["Pine", "Tree"])
+        self.approve()
 
     def test_stale_and_nonfinite(self):
         self.start("party")
@@ -150,7 +152,7 @@ class Rules(unittest.TestCase):
         self.do("A", "hint", index=0, text="Blueberry")
         self.approve()
         g.advance()
-        for text in ["Fresh orange", "Closer please", "Fresh (BLUE)"]:
+        for text in ["near", "Fresh orange", "Closer please", "Fresh (BLUE)"]:
             with self.assertRaisesRegex(ValueError, "banned"):
                 self.do("A", "hint", text=text)
         self.assertEqual((g.phase, g.hints), ("encore", ["Blueberry"]))
@@ -204,7 +206,7 @@ class Rules(unittest.TestCase):
             self.assertEqual(g.players[g.sayer].score, 0)
             g.advance()
             self.assertEqual(g.view(None)["invalidVotes"], count)
-            self.assertEqual(g.players[g.sayer].score, -50)
+            self.assertEqual(g.players[g.sayer].score, -1)
             g.advance()
             self.assertEqual(g.view(None)["invalidVotes"], 0)
 
@@ -233,15 +235,15 @@ class Rules(unittest.TestCase):
             self.do("D", "guess", point=[0, 0])
         g.advance()
         self.assertEqual((g.rejected, g.phase), (True, "reveal"))
-        self.assertEqual([p.score for p in g.players.values()], [0, -50, 0, 0])
-        self.assertEqual(g.players["B"].gained, -50)
+        self.assertEqual([p.score for p in g.players.values()], [0, -1, 0, 0])
+        self.assertEqual(g.players["B"].gained, -1)
         self.assertGreater(g.view(None)["remaining"], 0)
         with self.assertRaises(ValueError):
             self.do("D", "vote", valid=False)
         g.advance()
         self.assertEqual((g.phase, g.sayer, g.turn), ("choose", "C", 3))
         self.assertFalse(g.rejected)
-        self.assertEqual((g.players["B"].score, g.players["B"].gained), (-50, 0))
+        self.assertEqual((g.players["B"].score, g.players["B"].gained), (-1, 0))
 
     def test_second_cue_has_fresh_vote_and_rejection_voids_guesses(self):
         self.start("party")
@@ -277,7 +279,7 @@ class Rules(unittest.TestCase):
             if name != "C":
                 g.advance()
         self.assertEqual((g.phase, g.deadline), ("finished", 0))
-        self.assertEqual([p.score for p in g.players.values()], [-50, -50, -50])
+        self.assertEqual([p.score for p in g.players.values()], [-1, -1, -1])
         self.do("A", "replay")
         self.assertFalse(g.rejected)
         self.assertTrue(all(p.score == p.gained == 0 for p in g.players.values()))

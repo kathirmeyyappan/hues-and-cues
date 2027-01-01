@@ -184,12 +184,22 @@ export function highlight(name: string | null) {
   }
 }
 
+export function preview(point: Point) {
+  markers.querySelector('.bullseye')?.remove();
+  if (point.length === 3) {
+    saturation = point[2];
+    paint();
+  }
+  mark(point, 'bullseye');
+}
+
 function pins(locations: Center[][] = []) {
   const cursor = markers.querySelector('.cursor');
   markers.replaceChildren();
   depth.replaceChildren();
-  const target = party || ['reveal', 'finished'].includes(state.phase) ? state.target : null;
-  if (target && !party) {
+  const { target } = state;
+  const scoring = !party && ['reveal', 'finished'].includes(state.phase);
+  if (target && scoring) {
     mark(target, 'guide');
     mark(target, 'frame');
   }
@@ -212,7 +222,7 @@ function pins(locations: Center[][] = []) {
       });
     }
   }
-  if (target && party) mark(target, 'bullseye');
+  if (target && !scoring) mark(target, 'bullseye');
   if (cursor) markers.append(cursor);
 }
 

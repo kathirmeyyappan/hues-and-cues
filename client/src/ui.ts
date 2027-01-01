@@ -13,11 +13,11 @@ dialog.innerHTML = `
 <h2>How to play</h2>
 <p>Gather at least two players. Observers can host and watch without taking turns.</p>
 <h3>Your turn to pick</h3>
-<p>Pick one of four colors and give a one-word cue in 60 seconds. Avoid basic color names, coordinates and pointing. Only you can see the target.</p>
+<p>Pick one of four colors and give a one-word cue in 60 seconds. Avoid basic color names, map positions and objects in the room. Your selection is highlighted on your map. Only you can see it until reveal.</p>
 <h3>Vote on each cue</h3>
-<p>Basic color names and position words are blocked before submission. Guessers have up to 15 seconds to vote on each cue. Badges light up as players vote. Everyone sees the invalid vote count until all guessers have voted or time runs out. Two or more invalid votes cost the sayer 50 points and skip the whole turn, including any first guesses. Scores can go below zero. With fewer than two invalid votes, guessing begins.</p>
+<p>Basic color names and position words are blocked before submission. Guessers have up to 15 seconds to vote on each cue. Badges light up as players vote. Everyone sees the invalid vote count until all guessers have voted or time runs out. Two or more invalid votes skip the turn and cancel any first guesses. The sayer loses 1 point in Standard mode or 50 points in Party mode. Scores can go below zero. With fewer than two invalid votes, guessing begins.</p>
 <h3>Your turn to guess</h3>
-<p>Tap or drag, then confirm within 45 seconds. Everyone guesses at once. Locked guesses are visible and reserve their spots. The sayer can reveal now or give a two-word cue for another guess.</p>
+<p>Tap or drag, then confirm within 45 seconds. Everyone guesses at once. Locked guesses are visible and reserve their spots. The sayer can reveal now or give a second cue of one or two words for another guess.</p>
 <h3>Standard mode</h3>
 <p>The dashed outline shows where guesses score. Earn 1 in the outer ring, 2 next to the target (including diagonals) and 3 for an exact match. Both guesses count. The sayer gets 1 per guess inside the solid white frame, including the center.</p>
 <h3>Party mode</h3>
