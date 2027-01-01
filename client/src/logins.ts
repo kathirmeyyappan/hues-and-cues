@@ -1,3 +1,4 @@
+import type { Mode } from './state';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource/vt323/latin-400.css';
 import { JOIN_URL } from './join';
@@ -7,7 +8,7 @@ interface Game {
   at: string;
   room: string;
   players: { name: string; score: number }[];
-  mode: 'standard' | 'party';
+  mode: Mode;
   rounds: number;
 }
 
@@ -37,7 +38,7 @@ function row({ at, room, players, ...game }: Game) {
     who(players),
     winners.join(', ') || 'Nobody',
     when.format(new Date(at)),
-    game.mode === 'party' ? 'Party' : 'Standard',
+    game.mode === 'hard' ? 'Hard' : 'Standard',
     game.rounds,
   ];
   for (const cell of cells) tr.insertCell().append(cell instanceof Node ? cell : String(cell));

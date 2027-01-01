@@ -25,14 +25,14 @@ class Rules(unittest.TestCase):
     def test_frame_includes_corners(self):
         self.assertEqual([points((5, 5), (5 + n, 5 + n)) for n in range(4)], [3, 2, 1, 0])
 
-    def test_party_scale_and_seam(self):
+    def test_hard_scale_and_seam(self):
         self.assertAlmostEqual(distance((0, 0.5, 1), (1, 0.5, 1)), 0)
         self.assertEqual(
             [points((0, 0, 1), (0, k / 510, 1)) for k in [0, 32, 64, 128, 180]], [100, 84, 50, 6, 0]
         )
 
-    def test_party_bonus_boundary_includes_rounded_fifties(self):
-        self.start("party")
+    def test_hard_bonus_boundary_includes_rounded_fifties(self):
+        self.start("hard")
         radius = self.game.view("A")["bonusRadius"]
         target = (0, 0, 1)
         self.assertEqual(points(target, (0, (radius - 0.001) / 510, 1)), 50)
@@ -69,8 +69,8 @@ class Rules(unittest.TestCase):
         self.do("B", "guess", point=[9, 9])
         self.assertEqual([p.score for p in self.game.players.values()], [3, 5, 3])
 
-    def test_party_best_and_distinct_bonus(self):
-        self.start("party")
+    def test_hard_best_and_distinct_bonus(self):
+        self.start("hard")
         self.game.choices[0] = (0, 0.5, 1)
         self.do("A", "hint", index=0, text="Stop")
         self.approve()
@@ -131,7 +131,7 @@ class Rules(unittest.TestCase):
         self.approve()
 
     def test_stale_and_nonfinite(self):
-        self.start("party")
+        self.start("hard")
         step = self.game.step
         self.do("A", "hint", index=0, text="Sun")
         self.approve()
@@ -175,6 +175,7 @@ class Rules(unittest.TestCase):
             view = g.view(who)
             self.assertEqual(view["invalidVotes"], 1)
             self.assertEqual(view["voters"], ["B"])
+            self.assertEqual(view["invalidVoters"], ["B"])
             self.assertIsNone(view["vote"])
             self.assertIsNone(view["target"])
         with self.assertRaisesRegex(ValueError, "Already"):
@@ -222,11 +223,13 @@ class Rules(unittest.TestCase):
         self.do("A", "vote", valid=False)
         self.assertEqual(g.view("B")["invalidVotes"], 1)
         self.assertEqual(g.view(None)["voters"], ["A", "D"])
+        self.assertEqual(g.view(None)["invalidVoters"], ["A"])
         self.do("C", "vote", valid=False)
         self.assertEqual(g.phase, "invalid")
         for who in [None, *g.players]:
             self.assertEqual(g.view(who)["invalidVotes"], 2)
             self.assertEqual(g.view(who)["voters"], ["A", "C", "D"])
+            self.assertEqual(g.view(who)["invalidVoters"], ["A", "C"])
         self.assertGreater(g.view(None)["remaining"], 0)
         self.assertTrue(all(p.score == p.gained == 0 for p in g.players.values()))
         with self.assertRaises(ValueError):
@@ -246,7 +249,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((g.players["B"].score, g.players["B"].gained), (-1, 0))
 
     def test_second_cue_has_fresh_vote_and_rejection_voids_guesses(self):
-        self.start("party")
+        self.start("hard")
         g = self.game
         self.do("A", "hint", index=0, text="Ocean")
         self.do("B", "vote", valid=False)
@@ -256,6 +259,7 @@ class Rules(unittest.TestCase):
         self.do("A", "hint", text="Deep sea")
         self.assertEqual(g.view("B")["invalidVotes"], 0)
         self.assertEqual(g.view(None)["voters"], [])
+        self.assertEqual(g.view(None)["invalidVoters"], [])
         self.do("C", "vote", valid=False)
         self.assertEqual(g.phase, "vote")
         self.do("B", "vote", valid=False)

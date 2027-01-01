@@ -1,4 +1,5 @@
 import { $, input } from './ui';
+import { sound } from './sound';
 import { type Guess, type Point, type State, numberOf } from './state';
 
 const cols = 30,
@@ -11,7 +12,7 @@ const sat = input('sat');
 const depth = $('#depth');
 let state: State,
   active = false,
-  party = false,
+  continuous = false,
   saturation = 0.78;
 let pick: Point | null = null;
 let changed: (point: Point | null, conflict?: Guess) => void;
@@ -82,7 +83,7 @@ export function drawGrid(
 }
 
 new ResizeObserver(() => {
-  if (!party) paint();
+  if (!continuous) paint();
 }).observe(canvas);
 
 const width = 720;
@@ -108,7 +109,7 @@ function centers({ counts, sums }: { counts: Uint16Array; sums: Uint32Array }): 
 }
 
 function paint() {
-  if (!party) {
+  if (!continuous) {
     fitCanvas(canvas);
     drawGrid(ctx);
     return;
@@ -171,8 +172,8 @@ function mark(point: Point, kind: string) {
   const el = document.createElement('div');
   el.className = 'marker ' + kind;
   const [x, y] = point;
-  el.style.left = pct(party ? x : (x + 0.5) / cols);
-  el.style.top = pct(party ? 1 - y : (y + 0.5) / rows);
+  el.style.left = pct(continuous ? x : (x + 0.5) / cols);
+  el.style.top = pct(continuous ? 1 - y : (y + 0.5) / rows);
   el.style.setProperty('--color', color(point));
   markers.append(el);
   return el;
@@ -198,7 +199,7 @@ function pins(locations: Center[][] = []) {
   markers.replaceChildren();
   depth.replaceChildren();
   const { target } = state;
-  const scoring = !party && ['reveal', 'finished'].includes(state.phase);
+  const scoring = !continuous && ['reveal', 'finished'].includes(state.phase);
   if (target && scoring) {
     mark(target, 'guide');
     mark(target, 'frame');
@@ -206,9 +207,10 @@ function pins(locations: Center[][] = []) {
   for (const [i, g] of state.guesses.entries()) {
     const el = mark(g.point, 'pin' + (g.name === state.you ? ' mine' : ''));
     el.textContent = String(numberOf(state, g.name));
-    el.title = g.name + ' · Guess ' + g.pass + (party ? ' · ' + Math.round(g.point[2]! * 100) + '% saturation' : '');
+    el.title =
+      g.name + ' · Guess ' + g.pass + (continuous ? ' · ' + Math.round(g.point[2]! * 100) + '% saturation' : '');
     el.dataset.player = g.name;
-    if (party) {
+    if (continuous) {
       el.style.background = color(g.point);
       const dot = el.cloneNode(true) as HTMLElement;
       dot.style.left = pct(g.point[2]!);
@@ -226,9 +228,13 @@ function pins(locations: Center[][] = []) {
   if (cursor) markers.append(cursor);
 }
 
-function render() {
+let blocked = false;
+function render(select = false) {
   markers.querySelector('.cursor')?.remove();
   const conflict = pick ? conflictAt(pick) : undefined;
+  if (conflict && (!blocked || select)) sound.blocked();
+  else if (select && !conflict) sound.place();
+  blocked = !!conflict;
   if (active && pick) mark(pick, 'cursor' + (conflict ? ' taken' : ''));
   const [x, y] = pick ?? state.target ?? [0.55, 0.5];
   sat.style.background = 'linear-gradient(to right,' + color([x, y, 0]) + ',' + color([x, y, 1]) + ')';
@@ -242,8 +248,8 @@ export function board(s: State, enabled: boolean, onPick: typeof changed) {
   state = s;
   active = enabled;
   changed = onPick;
-  party = s.settings.mode === 'party';
-  map.classList.toggle('standard', !party);
+  continuous = s.settings.mode === 'hard';
+  map.classList.toggle('standard', !continuous);
   map.classList.toggle('active', active);
   map.tabIndex = active ? 0 : -1;
   if (!active || reset) pick = null;
@@ -260,10 +266,10 @@ function drag(e: PointerEvent) {
   const clamp = (v: number) => Math.max(0, Math.min(1, v));
   const x = clamp((e.clientX - rect.left) / rect.width),
     y = clamp((e.clientY - rect.top) / rect.height);
-  pick = party
+  pick = continuous
     ? [x, 1 - y, saturation]
     : [Math.min(cols - 1, Math.floor(x * cols)), Math.min(rows - 1, Math.floor(y * rows))];
-  render();
+  render(e.type === 'pointerdown');
 }
 map.onpointerdown = (e) => {
   if (!active || !e.isPrimary || e.button !== 0) return;
@@ -283,14 +289,17 @@ map.onkeydown = (e) => {
     dy = +(e.key === 'ArrowDown') - +(e.key === 'ArrowUp');
   if (!dx && !dy) return;
   e.preventDefault();
-  const [x, y] = pick ?? (party ? [0.5, 0.5] : [15, 8]);
+  const [x, y] = pick ?? (continuous ? [0.5, 0.5] : [15, 8]);
   const bump = (v: number, max = 1) => Math.min(max, Math.max(0, v));
-  pick = party
+  pick = continuous
     ? [bump(x + dx / 360), bump(y - dy / 200), saturation]
     : [bump(x + dx, cols - 1), bump(y + dy, rows - 1)];
-  render();
+  render(!e.repeat);
 };
 let frame = 0;
+sat.onchange = () => {
+  if (active && pick && !blocked) sound.place();
+};
 sat.oninput = () => {
   saturation = +sat.value / 1000;
   if (active && pick) pick = [pick[0], pick[1], saturation];

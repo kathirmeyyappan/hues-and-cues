@@ -14,13 +14,13 @@ type Collection = { pins: ReadonlySet<Spot>; time: number; combineAt: number };
 
 export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: Spot[], bonusRadius: number) {
   const ctx = canvas.getContext('2d')!;
-  const party = answer?.length !== 2;
+  const is3D = answer?.length !== 2;
   const cube: Vec = [127.5, 127.5, 127.5];
   const target = answer ? position(answer) : cube;
   const ink = '#100c26';
   const gold = '#ffdc80';
   const tint = answer ? color(answer) : 'transparent';
-  const grid = Array.from({ length: party ? 1000 : 0 }, (_, i) => {
+  const grid = Array.from({ length: is3D ? 1000 : 0 }, (_, i) => {
     const p: Vec = [i % 10, Math.floor(i / 10) % 10, Math.floor(i / 100)];
     const pos = p.map((v) => v * (255 / 9)) as Vec;
     return { pos, fill: 'rgb(' + pos.join(',') + ')' };
@@ -58,9 +58,9 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
   }
 
   function camera(spot: Spot | null, yaw: number) {
-    if (!spot) return { center: target, yaw, span: party ? 2.5 * bonusRadius : 7.5 };
+    if (!spot) return { center: target, yaw, span: is3D ? 2.5 * bonusRadius : 7.5 };
     const pos = spot.pos;
-    if (!party) {
+    if (!is3D) {
       const inside = Math.max(Math.abs(pos[0] - target[0]), Math.abs(pos[1] - target[1])) <= 2;
       const center = inside ? (target.map((v, i) => mix(v, pos[i], 0.2)) as Vec) : pos;
       return { center, yaw, span: 6 };
@@ -73,14 +73,14 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     const center = target.map((v, i) => mix(v, pos[i], 0.58)) as Vec;
     return { center, yaw, span: Math.max(58, d * 1.56) };
   }
-  const wide = { center: (party ? [127.5, 127.5, 127.5] : [15, 8, 0]) as Vec, yaw: -1.12, span: party ? 510 : 16 };
+  const wide = { center: (is3D ? [127.5, 127.5, 127.5] : [15, 8, 0]) as Vec, yaw: -1.12, span: is3D ? 510 : 16 };
   const views = [wide];
   // Overview, target, each guess, sayer bonus, overview.
   for (const spot of [null, ...guesses, null]) views.push(camera(spot, views.at(-1)!.yaw + 0.22));
   views.push({ ...wide, yaw: views.at(-1)!.yaw });
 
   const rings =
-    party && answer
+    is3D && answer
       ? [0, 1, 2].map((axis) =>
           Array.from({ length: 72 }, (_, i) => {
             const angle = (i * Math.PI) / 36;
@@ -93,7 +93,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       : [];
 
   return (index: number, progress: number, time: number, collection: Collection | null, orbit?: Orbit): Screen => {
-    const scale = party ? Math.min(devicePixelRatio, 2) : devicePixelRatio;
+    const scale = is3D ? Math.min(devicePixelRatio, 2) : devicePixelRatio;
     const { w, h } = fitCanvas(canvas, scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     const prev = views[index + 1],
@@ -116,7 +116,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     const top = Math.min(0, Math.max(h - 16 * syBoard, h / 2 - center[1] * syBoard));
 
     function project([r, g, b]: Vec): Screen {
-      if (!party) return [left + r * sx, top + g * syBoard];
+      if (!is3D) return [left + r * sx, top + g * syBoard];
       const x = r - center[0],
         y = g - center[1],
         z = b - center[2];
@@ -126,7 +126,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     }
 
     const bonus = !orbit && index === guesses.length;
-    const showSphere = party && !!answer && (bonus || !!orbit);
+    const showSphere = is3D && !!answer && (bonus || !!orbit);
 
     function sphere(point: Vec, size: number, color: string) {
       const depth =
@@ -167,8 +167,8 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     const at = focus ? project(focus.pos) : origin;
     const pulse = 0.5 + 0.5 * Math.sin(time * 5);
     const cell = Math.min(sx, syBoard);
-    const radius = party ? Math.min(18, w / 28) : Math.min(18, cell * 0.34);
-    if (party) {
+    const radius = is3D ? Math.min(18, w / 28) : Math.min(18, cell * 0.34);
+    if (is3D) {
       ctx.fillStyle = '#0c0920';
       ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = 0.25 + 0.55 * clamp(span / 420);
@@ -237,7 +237,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       ctx.restore();
     }
 
-    if (party && answer && !bonus) {
+    if (is3D && answer && !bonus) {
       circle(origin, radius + 5 + 2 * pulse, tint, gold, 3);
       circle(origin, radius + 2, 'transparent', ink, 2);
       const glint = ctx.createRadialGradient(
@@ -267,7 +267,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
           : focus && g !== focus
             ? 0.55
             : 1;
-      if (party) {
+      if (is3D) {
         if (bubble && r < 8) circle(p, r, ink, stroke, 1);
         else {
           circle(p, r + 1.5, ink, ink, 2);
@@ -276,12 +276,12 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       } else {
         circle(p, r, ink, cell < 20 ? '' : stroke, 1.5);
       }
-      ctx.font = Math.round(bubble ? Math.max(12, r * 1.7) : r * (party ? 1.55 : 1.9)) + 'px VT323';
+      ctx.font = Math.round(bubble ? Math.max(12, r * 1.7) : r * (is3D ? 1.55 : 1.9)) + 'px VT323';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
-      if (party && r >= 8) ctx.strokeText(String(g.seat), ...p);
+      if (is3D && r >= 8) ctx.strokeText(String(g.seat), ...p);
       ctx.fillStyle = 'white';
       ctx.fillText(String(g.seat), ...p);
     }
@@ -289,7 +289,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     if (focus) pin(focus);
     ctx.globalAlpha = 1;
     if (focus) {
-      const ring = party ? radius * (1.4 + 0.18 * pulse) : radius * (1.16 + 0.08 * pulse);
+      const ring = is3D ? radius * (1.4 + 0.18 * pulse) : radius * (1.16 + 0.08 * pulse);
       circle(at, ring, 'transparent', gold, 2);
     }
     if (orbit?.pick) {
@@ -316,7 +316,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       const size = Math.min(38, w / 11);
       const cx = w / 2,
         cy = h / 2;
-      const gatherX = cx - (party ? size * 1.6 : 0);
+      const gatherX = cx - (is3D ? size * 1.6 : 0);
       ctx.fillStyle = 'rgba(10,7,31,' + 0.57 * clamp((ms - 500) / 600) + ')';
       ctx.fillRect(0, 0, w, h);
       if (ms < 1350) {
@@ -348,7 +348,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
         ctx.globalAlpha = pop;
         ctx.strokeText(String(pins.size), x, cy);
         ctx.fillText(String(pins.size), x, cy);
-        if (party) {
+        if (is3D) {
           const x = mix(cx + size * (1.1 + 4 * (1 - enter) ** 2), cx, collide);
           ctx.globalAlpha = enter;
           ctx.fillStyle = '#60ffcc';
@@ -371,8 +371,8 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     }
     if (focus && progress === 1) {
       const occupied = [origin, ...guesses.map((g) => project(g.pos))];
-      const step = party ? radius + 32 : Math.min(60, cell);
-      const margin = Math.min(42, Math.max(26, w * 0.04)) * (party ? 1.7 : 1);
+      const step = is3D ? radius + 32 : Math.min(60, cell);
+      const margin = Math.min(42, Math.max(26, w * 0.04)) * (is3D ? 1.7 : 1);
       for (const d of [step, 2 * step, 3 * step]) {
         for (const [dx, dy] of [
           [0, -d],

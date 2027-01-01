@@ -16,7 +16,16 @@
       <h1 aria-label="Hues and Cues Online">
         <span>H</span><span>U</span><span>E</span><span>S</span> <em>AND</em> CUES <small>ONLINE</small>
       </h1>
-      <button class="help">How to play</button>
+      <div class="utilities">
+        <button id="sound" aria-label="Sound effects" aria-pressed="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M1 9h5l6-5h1v16h-1l-6-5H1z" />
+            <path class="waves" d="M15 9h2v6h-2zM18 6h2v3h-2zM20 9h2v6h-2zM18 15h2v3h-2z" />
+            <path class="muted" d="m16 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2" />
+          </svg>
+        </button>
+        <button class="help" aria-label="How to play"></button>
+      </div>
     </header>
     <main id="game" hidden>
       <div class="meta">
@@ -32,8 +41,14 @@
       </div>
       <section class="play panel">
         <div class="headline">
+          <div id="task" role="status" aria-atomic="true" hidden>
+            <strong>Your turn</strong>
+            <span id="instruction"></span>
+          </div>
+          <div id="target" hidden>Target color</div>
           <div id="status"></div>
           <div id="hints"></div>
+          <div id="points" role="status" hidden></div>
         </div>
         <div class="stage">
           <div class="viewport">
@@ -57,7 +72,7 @@
             <h2></h2>
             <button class="secondary" id="share">Copy invite link</button>
           </div>
-          <section id="ballot" class="panel" hidden aria-labelledby="question">
+          <section id="ballot" class="panel" hidden aria-labelledby="hints question">
             <h2 id="question"></h2>
             <p>No locational hints that suggest map position.<br />No objects in the room.</p>
             <div id="tally" role="status"></div>
@@ -68,6 +83,9 @@
             </div>
           </section>
           <form id="say" hidden>
+            <div id="encore" hidden>
+              <span id="auto-reveal">Reveals in </span>
+            </div>
             <div id="choices"></div>
             <input id="cue" autocomplete="off" maxlength="40" required aria-label="Cue" />
             <div class="actions">

@@ -1,8 +1,9 @@
+export type Mode = 'standard' | 'hard';
 export type Point = [number, number] | [number, number, number];
 export type Player = { name: string; online: boolean; score: number; gained: number };
 export type Guess = { name: string; pass: number; point: Point; points: number | null };
 export type State = {
-  settings: { room: string; mode: 'standard' | 'party'; rounds: number };
+  settings: { room: string; mode: Mode; rounds: number };
   phase: 'lobby' | 'choose' | 'vote' | 'invalid' | 'guess' | 'encore' | 'reveal' | 'finished';
   step: number;
   turn: number;
@@ -17,6 +18,7 @@ export type State = {
   rejected: boolean;
   vote: boolean | null;
   voters: string[];
+  invalidVoters: string[];
   invalidVotes: number;
   choices: Point[];
   target: Point | null;
