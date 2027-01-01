@@ -57,16 +57,15 @@
           </div>
           <section id="ballot" class="panel" hidden aria-labelledby="question">
             <h2 id="question"></h2>
+            <p>No locational hints that suggest map position.</p>
             <div id="tally" role="status"></div>
             <div id="voters" role="group" aria-label="Voting progress"></div>
-            <p>No basic colors, positions or coordinates.</p>
             <div class="actions">
               <button id="invalid" class="secondary">Invalid</button>
               <button id="valid" class="primary">Valid</button>
             </div>
           </section>
-          <form class="panel" id="say" hidden>
-            <h2></h2>
+          <form id="say" hidden>
             <div id="choices"></div>
             <input id="cue" autocomplete="off" maxlength="40" required aria-label="Cue" />
             <div class="actions">

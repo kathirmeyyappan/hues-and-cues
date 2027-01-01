@@ -189,7 +189,7 @@ canvas,
   height: round(nearest, 100%, 1px);
   image-rendering: pixelated;
 }
-.standard #markers {
+.standard #markers:has(.guide) {
   overflow: clip;
 }
 .guide,
@@ -211,7 +211,8 @@ canvas,
   outline: 1px solid var(--ink);
   box-shadow: none;
 }
-.standard .cursor {
+.standard .cursor,
+.standard .bullseye {
   width: calc(100% / 30);
   height: 6.25%;
   min-width: 0;
@@ -220,6 +221,13 @@ canvas,
   outline: 1px solid var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink);
   transform: translate(-50%, -50%);
+}
+.standard .bullseye {
+  border-color: white;
+  box-shadow:
+    0 0 0 3px var(--ink),
+    0 0 0 5px var(--gold);
+  pointer-events: none;
 }
 .standard .cursor.taken {
   z-index: 2;
@@ -274,8 +282,7 @@ canvas,
   text-align: right;
   min-width: 42px;
 }
-#lobby,
-#say {
+#lobby {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -297,6 +304,7 @@ canvas,
 }
 #ballot h2 {
   font-size: clamp(12px, 2vw, 16px);
+  text-wrap: balance;
 }
 #tally {
   color: #ffabb1;
@@ -333,23 +341,30 @@ canvas,
   font-size: clamp(17px, 2.5vw, 25px);
 }
 #ballot p {
-  font-size: clamp(18px, 2.5vw, 23px);
+  font-size: clamp(17px, 2vw, 20px);
   color: var(--muted);
+  text-wrap: balance;
+}
+#ballot.sayer {
+  width: 100%;
+  margin-top: 12px;
+  gap: 6px;
+  padding: 12px;
 }
 #invalid {
   color: #ffabb1;
   background: #582b49;
 }
-.stage:has(#ballot:not([hidden])) {
+.stage:has(#ballot:not([hidden], .sayer)) {
   display: grid;
   align-items: center;
 }
-.stage:has(#ballot:not([hidden])) .viewport,
-#ballot:not([hidden]) {
+.stage:has(#ballot:not([hidden], .sayer)) .viewport,
+#ballot:not([hidden], .sayer) {
   grid-area: 1 / 1;
   min-width: 0;
 }
-.stage:has(#ballot:not([hidden])) #map {
+.stage:has(#ballot:not([hidden], .sayer)) #map {
   filter: brightness(0.45);
 }
 #lobby p {
@@ -360,7 +375,13 @@ canvas,
   color: var(--mint);
 }
 #say {
-  width: min(95%, 440px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+#say:has(.choice) {
+  grid-template-columns: 1fr 1fr auto;
 }
 #choices {
   display: flex;
@@ -371,8 +392,12 @@ canvas,
 }
 .choice {
   flex: 1;
-  aspect-ratio: 1;
+  min-height: 48px;
   outline: 3px solid var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.choice:hover:enabled {
+  filter: none;
 }
 .choice[aria-pressed='true'] {
   outline: 4px solid white;
@@ -647,13 +672,9 @@ aside {
     border-width: 1px;
     box-shadow: 0 0 0 1px var(--ink);
   }
-  #say,
   #lobby {
     padding: 14px;
     gap: 10px;
-  }
-  #say h2 {
-    font-size: 13px;
   }
 }
 @media (max-width: 560px) {
@@ -679,14 +700,6 @@ aside {
   .pin {
     width: 12px;
     font-size: 12px;
-  }
-  .stage:has(#say:not([hidden])) {
-    min-height: 260px;
-    display: grid;
-    align-items: center;
-  }
-  #say {
-    width: 96%;
   }
   #say .actions button {
     font-size: 9px;
@@ -851,19 +864,6 @@ aside {
   color: var(--ink);
   background: var(--mint);
 }
-#say:has(#skip:not([hidden])) {
-  position: static;
-  transform: none;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) 1fr;
-  margin-top: 12px;
-  padding: 0;
-  border: none;
-  box-shadow: none;
-}
-#say:has(#skip:not([hidden])) h2 {
-  display: none;
-}
 @media (max-width: 680px) {
   #tools {
     flex-wrap: wrap;
@@ -878,7 +878,13 @@ aside {
   .views button {
     flex: 1;
   }
-  #say:has(#skip:not([hidden])) {
+  #say {
     grid-template-columns: 1fr;
+  }
+  #say:has(.choice) {
+    grid-template-columns: 1fr auto;
+  }
+  #choices {
+    grid-column: 1 / -1;
   }
 }

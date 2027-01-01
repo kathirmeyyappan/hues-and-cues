@@ -53,13 +53,14 @@ def palette(party: bool) -> list[Point]:
     return [divmod(i, ROWS) for i in random.sample(range(COLUMNS * ROWS), 4)]
 
 
-def validate_cue(text, count):
-    if not isinstance(text, str) or len(text) > 40 or len(text.split()) != count:
-        raise ValueError(f"Use exactly {count} word" + ("s." if count > 1 else "."))
+def validate_cue(text, max_words):
+    words = text.split() if isinstance(text, str) and len(text) <= 40 else []
+    if not 1 <= len(words) <= max_words:
+        raise ValueError("Use exactly one word." if max_words == 1 else "Use one or two words.")
     for word in re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", text).casefold()):
         if word in BANNED_WORDS:
             raise ValueError(f'“{word}” is banned. Try another cue.')
-    return " ".join(text.split())
+    return " ".join(words)
 
 
 def valid(point, party: bool) -> bool:
@@ -200,7 +201,7 @@ class Game:
         if rejected:
             self.guesses.clear()
             self.target = None
-            self.players[self.sayer].gained = -50
+            self.players[self.sayer].gained = -50 if self.party else -1
         elif self.target is not None:
             for name, p in self.players.items():
                 if name == self.sayer:
