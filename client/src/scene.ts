@@ -70,10 +70,8 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       const angle = Math.atan2(pos[2] - target[2], pos[0] - target[0]);
       yaw = angle + Math.round((yaw - angle) / Math.PI) * Math.PI;
     }
-    // Frame the sphere and any distance the guess extends beyond it.
-    const extra = Math.max(0, d - bonusRadius);
-    const center = extra ? (target.map((v, i) => mix(v, pos[i], extra / (2 * d))) as Vec) : target;
-    return { center, yaw, span: 1.2 * (2 * bonusRadius + extra) };
+    const center = target.map((v, i) => mix(v, pos[i], 0.58)) as Vec;
+    return { center, yaw, span: Math.max(58, d * 1.56) };
   }
   const wide = { center: (party ? [127.5, 127.5, 127.5] : [15, 8, 0]) as Vec, yaw: -1.12, span: party ? 510 : 16 };
   const views = [wide];
@@ -127,10 +125,10 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       return [w / 2 + (x * cosYaw - z * sinYaw) * k, h / 2 - (y * cosPitch - depth * sinPitch) * k];
     }
 
-    const dashed = !orbit && index < guesses.length;
     const bonus = !orbit && index === guesses.length;
+    const showSphere = party && !!answer && (bonus || !!orbit);
 
-    function sphere(point: Vec, size: number, color: string, guide = false) {
+    function sphere(point: Vec, size: number, color: string) {
       const depth =
         ((point[0] - center[0]) * sinYaw + (point[2] - center[2]) * cosYaw) * cosPitch +
         (point[1] - center[1]) * sinPitch;
@@ -150,17 +148,12 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       ctx.rotate(Math.atan2(dy, dx));
       ctx.beginPath();
       ctx.ellipse(0, 0, a, b, 0, 0, 2 * Math.PI);
-      if (guide) {
-        ctx.setLineDash([5, 5]);
-        ctx.globalAlpha = 0.7;
-      } else {
-        const shell = ctx.createRadialGradient(0, 0, 0, 0, 0, a);
-        shell.addColorStop(0, color + '09');
-        shell.addColorStop(0.8, color + '1f');
-        shell.addColorStop(1, color + '5a');
-        ctx.fillStyle = shell;
-        ctx.fill();
-      }
+      const shell = ctx.createRadialGradient(0, 0, 0, 0, 0, a);
+      shell.addColorStop(0, color + '09');
+      shell.addColorStop(0.8, color + '1f');
+      shell.addColorStop(1, color + '5a');
+      ctx.fillStyle = shell;
+      ctx.fill();
       ctx.lineWidth = 1.6;
       ctx.strokeStyle = color;
       ctx.stroke();
@@ -197,32 +190,33 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
         }
       }
       ctx.globalAlpha = 1;
-      if (answer) sphere(target, bonusRadius, '#60ffcc', dashed);
-      if (orbit?.radius) for (const g of guesses) bubbles.set(g, sphere(g.pos, orbit.radius, '#ff93b9'));
-      for (const ring of dashed ? [] : rings) {
-        ctx.beginPath();
-        for (const p of ring) ctx.lineTo(...project(p));
-        ctx.closePath();
-        ctx.strokeStyle = '#7dffe462';
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      if (showSphere) {
+        sphere(target, bonusRadius, '#60ffcc');
+        for (const ring of rings) {
+          ctx.beginPath();
+          for (const p of ring) ctx.lineTo(...project(p));
+          ctx.closePath();
+          ctx.strokeStyle = '#7dffe462';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
+      if (orbit?.radius) for (const g of guesses) bubbles.set(g, sphere(g.pos, orbit.radius, '#ff93b9'));
       if (answer && !bonus) for (const g of guesses) line(origin, project(g.pos), '#c9caff35');
       if (focus) {
         const corner: Vec = [...target];
-        ctx.setLineDash([4, 5]);
-        for (const [axis, stroke] of ['#ff7698', '#64ebb8', '#80b0ff'].entries()) {
+        for (const [axis, stroke] of ['#ff769880', '#64ebb880', '#80b0ff80'].entries()) {
           const from = project(corner);
           corner[axis] = focus.pos[axis];
           line(from, project(corner), stroke, 1.5);
         }
-        ctx.setLineDash([]);
         line(origin, at, gold, 1.6);
         halo(at, radius * 3, focus.fill);
       }
       if (answer && !bonus) halo(origin, radius * (5 + pulse), tint);
     } else {
       drawGrid(ctx, left, top, sx, syBoard);
+      const dashed = index < guesses.length;
       const side = dashed ? 5 : 3;
       const width = side * sx,
         height = side * syBoard;
@@ -259,7 +253,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       circle(origin, radius + 2, glint);
     }
     function pin(g: Spot, p = project(g.pos), collecting = false) {
-      const inRange = party && !dashed && !!answer && distance(g.pos, target) <= bonusRadius;
+      const inRange = showSphere && distance(g.pos, target) <= bonusRadius;
       const bubble = bubbles.get(g);
       const r = bubble
         ? Math.min(radius * 0.73, Math.max(5, bubble.radius - 3))

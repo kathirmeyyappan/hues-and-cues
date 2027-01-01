@@ -21,7 +21,7 @@ dialog.innerHTML = `
 <h3>Standard mode</h3>
 <p>The dashed outline shows where guesses score. Earn 1 in the outer ring, 2 next to the target (including diagonals) and 3 for an exact match. Both guesses count. The sayer gets 1 per guess inside the solid white frame, including the center.</p>
 <h3>Party mode</h3>
-<p>Pick on the HSL map. Move across for hue, up for lightness. Slide saturation from gray to vivid. Shaded spots are taken. Drag RGB space to rotate the view. Pink bubbles mark locks. Your best guess earns 0–100 by RGB distance. Only the sayer sees the 50-point zone before reveal. The dashed sphere turns solid when the sayer earns 50 per player inside.</p>
+<p>Pick on the HSL map. Move across for hue, up for lightness. Slide saturation from gray to vivid. Shaded spots are taken. Drag RGB space to rotate the view. Pink bubbles mark locks. Your best guess earns 0–100 by RGB distance. Only the sayer sees the 50-point zone before reveal. When the sayer bonus is tallied, everyone sees the mint sphere. Each player inside earns the sayer 50 points.</p>
 <p>After everyone has taken the same number of turns as sayer, highest total wins. Ties share the win.</p>`;
 document.body.append(dialog);
 $('.close').onclick = () => dialog.close();
