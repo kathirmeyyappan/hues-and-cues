@@ -4,7 +4,7 @@ import { clamp, distance, mix, position, scene } from './scene';
 import { numberOf, signed, voteTally, type State } from './state';
 
 const playbackRate = 0.8;
-const standardPoints = ['Outside · 0 pts', 'Just outside · 1 pt', 'In frame · 2 pts', 'Exact match · 3 pts'];
+const standardPoints = ['Outside · 0 pts', 'Outer ring · 1 pt', 'Neighbor · 2 pts', 'Exact match · 3 pts'];
 
 function awards(s: State) {
   const party = s.settings.mode === 'party';
@@ -77,7 +77,7 @@ export function reveal(s: State, finish: () => void) {
   skip.onclick = finish;
   $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : 'Color revealed';
   $('#prompt').textContent = s.rejected ? voteTally(s) + ' · Turn skipped' : 'Target color';
-  if (party && !s.rejected) $('#slice').dataset.distance = '50+ pts inside the sphere';
+  if (party && !s.rejected) $('#slice').dataset.distance = 'Closer guesses earn more points';
 
   function tick(now: number) {
     const elapsed = (now - start) * playbackRate;
@@ -127,11 +127,7 @@ export function reveal(s: State, finish: () => void) {
                 : pins.size + (pins.size === 1 ? ' guess' : ' guesses') + ' in frame';
           if (party)
             $('#slice').dataset.distance =
-              'distance' in award
-                ? 'RGB ' +
-                  award.distance.toFixed(1) +
-                  (award.points! >= 50 ? ' · Inside 50+ zone' : ' · Outside 50+ zone')
-                : '50+ pts inside the sphere';
+              'distance' in award ? 'RGB distance · ' + award.distance.toFixed(1) : '50+ pts inside the sphere';
         }
         flyer.textContent = signed(award.amount);
         flyer.classList.toggle('loss', award.amount < 0);
