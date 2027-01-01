@@ -10,7 +10,8 @@ let yaw = -0.72,
 let paint: (() => void) | undefined;
 
 export function setView(s: State, enabled: boolean, rolling: boolean) {
-  const visible = s.settings.mode === 'party' && !['lobby', 'choose'].includes(s.phase);
+  const visible =
+    s.settings.mode === 'party' && !s.rejected && !['lobby', 'choose', 'vote', 'invalid'].includes(s.phase);
   const rgb = visible && enabled && !rolling;
   $('#tools').hidden = !visible;
   $('.views').hidden = rolling;

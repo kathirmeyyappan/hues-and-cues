@@ -1,6 +1,6 @@
 import { $, button, input } from './ui';
 import { board, color, highlight } from './board';
-import { type State, type Point, numberOf } from './state';
+import { type State, type Point, numberOf, signed } from './state';
 import { reveal } from './reveal';
 import { setView, resetSpace, showSpace } from './space';
 import './room.css';
@@ -105,7 +105,7 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
       }
       if (line.textContent || line.children.length) details.append(line);
       row.append(element('span', String(numberOf(s, p.name)), 'badge'), details);
-      if (publicTarget) row.append(element('span', '+' + p.gained, 'gain'));
+      if (publicTarget) row.append(element('span', signed(p.gained), p.gained < 0 ? 'gain loss' : 'gain'));
       row.append(element('b', String(total(p))));
       return row;
     }),
@@ -122,6 +122,8 @@ say.onsubmit = (e) => {
   send('hint', { text: cue.value, index: selected });
 };
 button('skip').onclick = () => send('reveal');
+button('valid').onclick = () => send('vote', { valid: true });
+button('invalid').onclick = () => send('vote', { valid: false });
 function compose(s: State) {
   const first = s.phase === 'choose';
   selected = -1;
@@ -179,9 +181,9 @@ function show(s: State) {
     publicTarget &&
     next &&
     !!previous &&
-    !!s.target &&
-    guesses.length > 0 &&
+    (s.rejected || (!!s.target && guesses.length > 0)) &&
     !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#game').classList.toggle('rejected', s.rejected);
   $('#game').classList.toggle('finished', phase === 'finished' && !animate);
   const own = !!you && you === sayer;
   if (previous?.turn !== s.turn) {
@@ -204,9 +206,11 @@ function show(s: State) {
     : settings.rounds + ' turn' + (settings.rounds === 1 ? '' : 's') + ' each';
   $('#role').textContent = you ?? 'Observer';
   $('#lobby').hidden = phase !== 'lobby';
+  const voting = phase === 'vote' || phase === 'invalid';
+  $('#ballot').hidden = !voting;
   say.hidden = !(own && (phase === 'choose' || phase === 'encore'));
   if (!say.hidden && next) compose(s);
-  $('#hints').textContent = hints.join('  ·  ');
+  $('#hints').textContent = voting || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
   const status = $('#status'),
     prompt = $('#prompt'),
     chip = $('#chip');
@@ -240,6 +244,36 @@ function show(s: State) {
       status.textContent = own ? 'You’re the sayer' : 'Waiting for ' + sayer + ' to pick a color';
       prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
       break;
+    case 'vote':
+    case 'invalid': {
+      const invalid = phase === 'invalid';
+      const eligible = !!you && !own;
+      status.textContent = sayer + ' · Cue ' + hints.length;
+      $('#ballot').classList.toggle('invalid', invalid);
+      $('#tally').textContent = s.invalidVotes + '/2 voted invalid';
+      $('#ballot .actions').hidden = invalid || !eligible || s.vote !== null;
+      $('#ballot p').hidden = invalid;
+      if (invalid) {
+        $('#question').textContent = 'Hint invalid';
+        prompt.textContent = sayer + ' will lose 50 points and skip this turn.';
+        break;
+      }
+      $('#question').textContent = !eligible
+        ? 'Voting in progress'
+        : s.vote === null
+          ? 'Is this hint valid?'
+          : s.vote
+            ? 'You voted valid'
+            : 'You voted invalid';
+      const left = players.length - 1 - s.voted;
+      prompt.textContent =
+        s.invalidVotes >= 2
+          ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')
+          : players.length === 2
+            ? 'One vote alone can’t reject a hint.'
+            : 'Two invalid votes cost the sayer 50 pts and skip this turn.';
+      break;
+    }
     case 'guess':
       status.textContent = own && rgb ? progress : sayer + ' · Cue ' + hints.length;
       if (mine) swatch(mine.point);
@@ -252,12 +286,18 @@ function show(s: State) {
     default:
       if (animate) break;
       status.textContent =
-        phase === 'finished' ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!') : 'Color revealed';
-      prompt.textContent = s.target
-        ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
-        : 'Time ran out. No points this turn.';
+        phase === 'finished'
+          ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!')
+          : s.rejected
+            ? 'Hint invalid'
+            : 'Color revealed';
+      prompt.textContent = s.rejected
+        ? sayer + ' lost 50 pts · Turn skipped'
+        : s.target
+          ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
+          : 'Time ran out. No points this turn.';
       if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
-      else if (phase === 'reveal') prompt.textContent += '  ·  Waiting for host';
+      else if (phase === 'reveal' && !s.rejected) prompt.textContent += '  ·  Waiting for host';
   }
   board(s, active, (point, conflict) => {
     prompt.classList.toggle('warning', !!conflict);

@@ -1,17 +1,17 @@
 import { $, button } from './ui';
 import { color } from './board';
 import { clamp, distance, mix, position, scene } from './scene';
-import { numberOf, type State } from './state';
+import { numberOf, signed, type State } from './state';
 
 const playbackRate = 0.8;
 const standardPoints = ['Outside · 0 pts', 'Just outside · 1 pt', 'In frame · 2 pts', 'Exact match · 3 pts'];
 
 function awards(s: State) {
   const party = s.settings.mode === 'party';
-  const target = position(s.target!);
+  const target = s.target && position(s.target);
   const guesses = s.guesses.map((g) => {
     const pos = position(g.point);
-    return { ...g, pos, seat: numberOf(s, g.name), fill: color(g.point), distance: distance(pos, target) };
+    return { ...g, pos, seat: numberOf(s, g.name), fill: color(g.point), distance: distance(pos, target!) };
   });
   guesses.sort((a, b) => a.points! - b.points! || b.distance - a.distance);
   const qualifying = guesses.filter((g) => g.points! >= (party ? 50 : 2));
@@ -50,8 +50,10 @@ export function reveal(s: State, finish: () => void) {
   const game = $('#game');
   const rows = new Map(s.players.map((p) => [p.name, $('#players [data-seat="' + numberOf(s, p.name) + '"]')]));
   const skip = button('action');
-  const draw = scene(layer, s.target!, guesses, s.bonusRadius);
-  const intro = 1250,
+  const draw = s.rejected
+    ? () => [layer.clientWidth / 2, layer.clientHeight / 2]
+    : scene(layer, s.target!, guesses, s.bonusRadius);
+  const intro = s.rejected ? 420 : 1250,
     outro = 750;
   const duration = Math.max(740, Math.min(1550, 12500 / queue.length));
   const bonusStart = intro + guesses.length * duration;
@@ -73,9 +75,9 @@ export function reveal(s: State, finish: () => void) {
   skip.hidden = false;
   skip.textContent = 'Skip';
   skip.onclick = finish;
-  $('#status').textContent = 'Color revealed';
-  $('#prompt').textContent = 'Target color';
-  if (party) $('#slice').dataset.distance = '50+ pts inside the sphere';
+  $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : 'Color revealed';
+  $('#prompt').textContent = s.rejected ? s.invalidVotes + '/2 voted invalid · Turn skipped' : 'Target color';
+  if (party && !s.rejected) $('#slice').dataset.distance = '50+ pts inside the sphere';
 
   function tick(now: number) {
     const elapsed = (now - start) * playbackRate;
@@ -113,23 +115,26 @@ export function reveal(s: State, finish: () => void) {
         destination = award.amount ? score : row.querySelector('.name')!;
         row.classList.add('receiving');
         row.scrollIntoView({ block: 'nearest' });
-        $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Sayer bonus');
-        $('#prompt').textContent =
-          'points' in award
-            ? party
-              ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
-              : standardPoints[award.points!]
-            : party
-              ? pins.size + (pins.size === 1 ? ' player' : ' players') + ' at 50+ pts'
-              : pins.size + (pins.size === 1 ? ' guess' : ' guesses') + ' in frame';
-        if (party)
-          $('#slice').dataset.distance =
-            'distance' in award
-              ? 'RGB ' +
-                award.distance.toFixed(1) +
-                (award.points! >= 50 ? ' · Inside 50+ zone' : ' · Outside 50+ zone')
-              : '50+ pts inside the sphere';
-        flyer.textContent = '+' + award.amount;
+        if (!s.rejected) {
+          $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Sayer bonus');
+          $('#prompt').textContent =
+            'points' in award
+              ? party
+                ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
+                : standardPoints[award.points!]
+              : party
+                ? pins.size + (pins.size === 1 ? ' player' : ' players') + ' at 50+ pts'
+                : pins.size + (pins.size === 1 ? ' guess' : ' guesses') + ' in frame';
+          if (party)
+            $('#slice').dataset.distance =
+              'distance' in award
+                ? 'RGB ' +
+                  award.distance.toFixed(1) +
+                  (award.points! >= 50 ? ' · Inside 50+ zone' : ' · Outside 50+ zone')
+                : '50+ pts inside the sphere';
+        }
+        flyer.textContent = signed(award.amount);
+        flyer.classList.toggle('loss', award.amount < 0);
         flyer.classList.toggle('zero', !award.amount);
       } else {
         game.classList.add('standings');
