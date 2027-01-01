@@ -48,7 +48,7 @@ new ResizeObserver(() => paint?.()).observe(space);
 zoom.oninput = () => paint?.();
 
 function rotate(dx: number, dy: number) {
-  yaw += dx;
+  yaw -= dx;
   pitch = Math.min(1.53, Math.max(-1.53, pitch + dy));
   paint?.();
 }
