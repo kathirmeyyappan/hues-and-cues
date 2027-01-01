@@ -1,6 +1,7 @@
 import { $, button, input } from './ui';
 import { board, color, highlight } from './board';
 import { type State, type Point, numberOf } from './state';
+import { reveal } from './reveal';
 import './room.css';
 
 const params = new URLSearchParams(location.search);
@@ -75,12 +76,14 @@ function element(tag: string, text: string, cls = '') {
   el.className = cls;
   return el;
 }
-function scores(s: State, publicTarget: boolean) {
-  const sorted = [...s.players].sort((a, b) => b.score - a.score);
+function scores(s: State, publicTarget: boolean, rolling: boolean) {
+  const total = (p: State['players'][number]) => p.score - (rolling ? p.gained : 0);
+  const sorted = [...s.players].sort((a, b) => total(b) - total(a));
   $('#count').textContent = String(sorted.length);
   $('#players').replaceChildren(
     ...sorted.map((p) => {
       const row = document.createElement('li');
+      row.dataset.seat = String(numberOf(s, p.name));
       row.onpointerenter = () => highlight(p.name);
       row.onpointerleave = () => highlight(null);
       const details = element('div', '');
@@ -92,14 +95,17 @@ function scores(s: State, publicTarget: boolean) {
       for (const g of guesses) {
         const sample = element('span', '', 'sample');
         sample.style.background = color(g.point);
-        sample.title = 'Guess ' + g.pass + (g.points !== null ? ' · ' + g.points + ' pts' : '');
+        sample.title = 'Guess ' + g.pass;
         line.append(sample);
-        if (g.points !== null) line.append(String(g.points));
+        if (g.points !== null && !rolling) {
+          sample.title += ' · ' + g.points + ' pts';
+          line.append(String(g.points));
+        }
       }
       if (line.textContent || line.children.length) details.append(line);
       row.append(element('span', String(numberOf(s, p.name)), 'badge'), details);
       if (publicTarget) row.append(element('span', '+' + p.gained, 'gain'));
-      row.append(element('b', String(p.score)));
+      row.append(element('b', String(total(p))));
       return row;
     }),
   );
@@ -141,18 +147,39 @@ function compose(s: State) {
 }
 
 const action = button('action');
+let stopReveal: (() => void) | undefined;
+
+function finishReveal() {
+  stopReveal?.();
+  stopReveal = undefined;
+  show(state);
+}
+
 function show(s: State) {
-  const next = state?.step !== s.step;
+  const previous = state;
+  const next = previous?.step !== s.step;
   state = s;
+  if (stopReveal) {
+    if (!next) return;
+    stopReveal();
+    stopReveal = undefined;
+  }
   const { phase, you, sayer, settings, hints, guesses, players } = s;
-  $('#game').classList.toggle('finished', phase === 'finished');
   const publicTarget = phase === 'reveal' || phase === 'finished';
+  const animate =
+    publicTarget &&
+    next &&
+    !!previous &&
+    !!s.target &&
+    guesses.length > 0 &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('#game').classList.toggle('finished', phase === 'finished' && !animate);
   const own = !!you && you === sayer;
   const mine = guesses.find((g) => g.name === you && g.pass === hints.length);
   const active = phase === 'guess' && !!you && !own && !mine;
   const done = guesses.filter((g) => g.pass === hints.length).length;
   const progress = done + ' of ' + (players.length - 1) + ' locked in';
-  const winners = scores(s, publicTarget);
+  const winners = scores(s, publicTarget, animate);
   deadline = s.remaining ? performance.now() + s.remaining * 1000 : 0;
   tick();
   $('#game').hidden = false;
@@ -209,6 +236,7 @@ function show(s: State) {
       prompt.textContent = own ? 'Your target  ·  ' + progress : 'There may be a second guess.';
       break;
     default:
+      if (animate) break;
       status.textContent =
         phase === 'finished' ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!') : 'Color revealed';
       prompt.textContent = s.target
@@ -231,5 +259,6 @@ function show(s: State) {
     offer('Confirm', 'guess', { point });
     action.disabled = !point || !!conflict;
   });
+  if (animate) stopReveal = reveal(s, finishReveal);
 }
 connect();

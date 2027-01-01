@@ -602,3 +602,76 @@ aside {
     font-size: 13px;
   }
 }
+.reveal {
+  z-index: 3;
+  pointer-events: none;
+}
+.revealing:not(.standings) #slice {
+  position: relative;
+  visibility: hidden;
+}
+.revealing:not(.standings) #slice::after {
+  position: absolute;
+  inset: 0;
+  visibility: visible;
+  content: attr(data-distance);
+  text-align: center;
+}
+.revealing:not(.standings) .gain {
+  display: none;
+}
+.standings .gain {
+  animation: gain 360ms ease-out;
+}
+@keyframes gain {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.revealing #players li.receiving {
+  background: #423064;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.revealing #players li.receiving .name {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--gold);
+  transform-origin: left;
+}
+.revealing #players b {
+  transform-origin: right;
+}
+.flyer {
+  position: fixed;
+  pointer-events: none;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  font: clamp(18px, 2vw, 30px) var(--pixel);
+  color: var(--gold);
+  text-shadow:
+    0 3px var(--ink),
+    0 0 12px #ffcd6890;
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
+}
+.flyer.zero {
+  color: white;
+}
+@media (max-width: 880px) {
+  .revealing #players {
+    max-height: 30dvh;
+    grid-template-columns: 1fr;
+  }
+  .revealing #players .label {
+    display: none;
+  }
+  .revealing #players li {
+    min-width: 0;
+    padding-block: 8px;
+  }
+  .revealing #players .name {
+    font-size: 20px;
+  }
+}

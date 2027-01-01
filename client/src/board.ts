@@ -16,7 +16,7 @@ let state: State,
 let pick: Point | null = null;
 let changed: (point: Point | null, conflict?: Guess) => void;
 
-function rgb(h: number, l: number, s: number) {
+export function rgb(h: number, l: number, s: number): [number, number, number] {
   const a = s * Math.min(l, 1 - l);
   const channel = (n: number) => {
     const k = (n + h * 12) % 12;
