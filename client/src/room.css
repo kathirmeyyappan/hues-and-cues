@@ -22,11 +22,14 @@ footer,
 .bar h1 {
   font-size: clamp(12px, 1.6vw, 22px);
 }
+.bar .help,
 #sound {
   display: grid;
   place-items: center;
   width: 32px;
   height: 32px;
+}
+#sound {
   color: var(--mint);
 }
 #sound[aria-pressed='false'] {
@@ -730,7 +733,6 @@ aside {
   .bar {
     padding: 13px;
   }
-  .help,
   .leave {
     font-size: 19px;
   }
@@ -793,10 +795,6 @@ aside {
   .bar,
   .utilities {
     gap: 6px;
-  }
-  .bar .help {
-    font-size: 0;
-    gap: 0;
   }
   .bar h1 {
     font-size: min(4vw, 14px);
