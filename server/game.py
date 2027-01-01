@@ -230,6 +230,7 @@ class Game:
             "rejected": self.rejected,
             "vote": self.votes.get(name),
             "voters": [player for player in self.players if player in self.votes],
+            "invalidVoters": [player for player in self.players if self.votes.get(player) is False],
             "invalidVotes": self.invalid_votes,
             "choices": self.choices if own and self.phase == "choose" else [],
             "target": self.target if public or own else None,

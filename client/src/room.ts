@@ -312,8 +312,10 @@ function show(s: State) {
         ...guessers.map(({ name }) => {
           const icon = badge(s, name);
           const voted = s.voters.includes(name);
+          const votedInvalid = s.invalidVoters.includes(name);
           icon.classList.toggle('voted', voted);
-          icon.title = name + (voted ? ' · Voted' : ' · Waiting');
+          icon.classList.toggle('invalid', votedInvalid);
+          icon.title = name + (votedInvalid ? ' · Voted invalid' : voted ? ' · Voted valid' : ' · Waiting');
           icon.ariaLabel = icon.title;
           return icon;
         }),

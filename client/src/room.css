@@ -377,6 +377,10 @@ canvas,
   border: 2px solid #bcfff2;
   text-shadow: none;
 }
+#voters .invalid {
+  background: #ff6377;
+  border-color: #ffabb1;
+}
 #voters .highlight {
   outline: 2px solid var(--gold);
 }
