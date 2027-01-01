@@ -42,7 +42,9 @@ toggle('join', 'create', (create) => {
 });
 toggle('standard', 'hard', (on) => {
   mode = on ? 'hard' : 'standard';
-  $('#explain').textContent = on ? 'Blend any color. Closer guesses score more.' : 'Pick a square on the color grid.';
+  $('#explain').textContent = on
+    ? 'Guess on a continuous RGB spectrum. Closer guesses score more.'
+    : 'Pick a square on the color grid.';
 });
 function step(n: number) {
   rounds.value = String(n);
