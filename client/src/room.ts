@@ -77,6 +77,12 @@ function element(tag: string, text: string, cls = '') {
   el.className = cls;
   return el;
 }
+function badge(s: State, name: string) {
+  const icon = element('span', String(numberOf(s, name)), 'badge');
+  icon.dataset.player = name;
+  return icon;
+}
+
 function scores(s: State, publicTarget: boolean, rolling: boolean) {
   const total = (p: State['players'][number]) => p.score - (rolling ? p.gained : 0);
   const sorted = [...s.players].sort((a, b) => total(b) - total(a));
@@ -104,7 +110,7 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
         }
       }
       if (line.textContent || line.children.length) details.append(line);
-      row.append(element('span', String(numberOf(s, p.name)), 'badge'), details);
+      row.append(badge(s, p.name), details);
       if (publicTarget) row.append(element('span', signed(p.gained), p.gained < 0 ? 'gain loss' : 'gain'));
       row.append(element('b', String(total(p))));
       return row;
@@ -251,6 +257,18 @@ function show(s: State) {
       status.textContent = sayer + ' · Cue ' + hints.length;
       $('#ballot').classList.toggle('invalid', invalid);
       $('#tally').textContent = s.invalidVotes + '/2 voted invalid';
+      $('#voters').replaceChildren(
+        ...players
+          .filter((p) => p.name !== sayer)
+          .map(({ name }) => {
+            const icon = badge(s, name);
+            const voted = s.voters.includes(name);
+            icon.classList.toggle('voted', voted);
+            icon.title = name + (voted ? ' · Voted' : ' · Waiting');
+            icon.ariaLabel = icon.title;
+            return icon;
+          }),
+      );
       $('#ballot .actions').hidden = invalid || !eligible || s.vote !== null;
       $('#ballot p').hidden = invalid;
       if (invalid) {
@@ -265,7 +283,7 @@ function show(s: State) {
           : s.vote
             ? 'You voted valid'
             : 'You voted invalid';
-      const left = players.length - 1 - s.voted;
+      const left = players.length - 1 - s.voters.length;
       prompt.textContent =
         s.invalidVotes >= 2
           ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')

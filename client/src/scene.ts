@@ -126,7 +126,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       // The silhouette of a sphere off the camera axis is an ellipse.
       const focal = h / 0.42;
       const ratio = size / (span / 0.42 - depth);
-      if (ratio <= 0 || ratio >= 1) return 0;
+      if (ratio <= 0 || ratio >= 1) return;
       const origin = project(point);
       const stretch = 1 / (1 - ratio * ratio);
       const dx = origin[0] - w / 2,
@@ -134,7 +134,8 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       const b = focal * ratio * Math.sqrt(stretch);
       const a = b * Math.sqrt(1 + (stretch * (dx * dx + dy * dy)) / (focal * focal));
       ctx.save();
-      ctx.translate(w / 2 + dx * stretch, h / 2 + dy * stretch);
+      const center2d: Screen = [w / 2 + dx * stretch, h / 2 + dy * stretch];
+      ctx.translate(...center2d);
       ctx.rotate(Math.atan2(dy, dx));
       const shell = ctx.createRadialGradient(0, 0, 0, 0, 0, a);
       shell.addColorStop(0, color + '09');
@@ -148,10 +149,10 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
       ctx.strokeStyle = color;
       ctx.stroke();
       ctx.restore();
-      return b;
+      return { center: center2d, radius: b };
     }
 
-    const bubbles = new Map<Spot, number>();
+    const bubbles = new Map<Spot, ReturnType<typeof sphere>>();
     const focus = guesses[index];
     const origin = project(target);
     const at = focus ? project(focus.pos) : origin;
@@ -241,7 +242,11 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     }
     function pin(g: Spot, p = project(g.pos), collecting = false) {
       const inRange = party && !!answer && distance(g.pos, target) <= bonusRadius;
-      const r = radius * (collecting || focus === g ? 0.94 : 0.73);
+      const bubble = bubbles.get(g);
+      const r = bubble
+        ? Math.min(radius * 0.73, Math.max(5, bubble.radius - 3))
+        : radius * (collecting || focus === g ? 0.94 : 0.73);
+      if (bubble) p = bubble.center;
       const stroke = collecting || focus === g ? gold : inRange ? '#60ffcc' : 'white';
       ctx.globalAlpha = collecting
         ? 1
@@ -250,28 +255,23 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
           : focus && g !== focus
             ? 0.55
             : 1;
-      // At overview scale a numbered pin can cover its entire lock.
-      const bubble = bubbles.get(g);
-      if (bubble && bubble < r + 5) {
-        const label: Screen = [p[0], p[1] + (p[1] < 45 ? 1 : -1) * (bubble + r + 6)];
-        line(p, label, stroke);
-        circle(p, 2, g.fill, stroke);
-        p = label;
-      }
       const exact = !party && g.pos[0] === target[0] && g.pos[1] === target[1];
       if (party) {
         if (collecting) circle(p, r + 6, 'transparent', stroke, 2);
-        circle(p, r + 1.5, ink, ink, 2);
-        circle(p, r, g.fill, stroke, 2);
+        if (bubble && r < 8) circle(p, r, ink, stroke, 1);
+        else {
+          circle(p, r + 1.5, ink, ink, 2);
+          circle(p, r, g.fill, stroke, 2);
+        }
       } else {
         circle(p, r, exact ? gold : ink, cell < 20 ? '' : stroke, 1.5);
       }
-      ctx.font = Math.round(r * (party ? 1.55 : 1.9)) + 'px VT323';
+      ctx.font = Math.round(bubble ? Math.max(12, r * 1.7) : r * (party ? 1.55 : 1.9)) + 'px VT323';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
-      if (party) ctx.strokeText(String(g.seat), ...p);
+      if (party && r >= 8) ctx.strokeText(String(g.seat), ...p);
       ctx.fillStyle = exact ? ink : 'white';
       ctx.fillText(String(g.seat), ...p);
     }
@@ -284,7 +284,7 @@ export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: 
     }
     if (orbit?.pick) {
       const draft = project(position(orbit.pick));
-      circle(draft, radius, color(orbit.pick), ink, 4);
+      circle(draft, radius, orbit.blocked ? 'transparent' : color(orbit.pick), ink, 4);
       circle(draft, radius + 3, 'transparent', orbit.blocked ? '#ff4967' : gold, 3);
     }
     if (orbit) {
