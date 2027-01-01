@@ -25,9 +25,9 @@ function chirp(from: number, to: number, duration: number, delay = 0) {
   tone.stop(start + duration);
 }
 
-export function cueAlert() {
+export function turnAlert(picker: boolean) {
   chirp(600, 840, 0.14);
-  chirp(900, 1250, 0.21, 0.13);
+  if (picker) chirp(900, 1250, 0.21, 0.13);
 }
 
 toggle.hidden = !window.AudioContext;

@@ -102,6 +102,30 @@ footer,
 }
 #status {
   font: clamp(11px, 1.25vw, 19px)/1.5 var(--pixel);
+  text-wrap: balance;
+}
+#status:empty {
+  display: none;
+}
+#task {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: clamp(21px, 2.2vw, 32px);
+  overflow-wrap: anywhere;
+}
+#task strong {
+  background: var(--mint);
+  color: var(--ink);
+  font: clamp(9px, 0.9vw, 13px)/1.2 var(--pixel);
+  text-transform: uppercase;
+  padding: 7px 8px;
+  white-space: nowrap;
+  box-shadow: 0 3px #209987;
+}
+#instruction {
+  text-wrap: balance;
 }
 .headline:has(#hints:not(:empty)) #status {
   font: 24px/1 VT323;
@@ -299,6 +323,7 @@ canvas,
   min-width: 42px;
 }
 #lobby {
+  width: min(90%, 280px);
   position: absolute;
   top: 50%;
   left: 50%;
@@ -398,7 +423,8 @@ canvas,
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1fr;
   gap: 12px;
-  margin-top: 16px;
+  order: -1;
+  margin-bottom: 16px;
 }
 #say:has(.choice) {
   grid-template-columns: 1fr 1fr auto;
@@ -412,12 +438,11 @@ canvas,
 .encore #status {
   flex-shrink: 0;
 }
-.encore .stage {
+.stage:has(#say:not([hidden])) {
   display: flex;
   flex-direction: column;
 }
 .encore #say {
-  order: -1;
   background: #171332;
   border: 2px solid var(--mint);
   margin: 0 -4px 16px;
@@ -431,10 +456,6 @@ canvas,
   gap: 6px;
   flex-wrap: wrap;
 }
-#encore strong {
-  color: var(--mint);
-  font: clamp(10px, 1.05vw, 15px)/1.5 var(--pixel);
-}
 #auto-reveal {
   color: var(--muted);
   font-size: 20px;
@@ -443,6 +464,15 @@ canvas,
   font-size: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  #task strong {
+    animation: signal 300ms ease-out;
+  }
+  @keyframes signal {
+    from {
+      transform: scale(0.9);
+      background: var(--cream);
+    }
+  }
   .encore #say {
     animation: invite-cue 400ms ease-out;
   }
@@ -551,6 +581,9 @@ aside {
 .me .name,
 .gain {
   color: var(--mint);
+}
+#players .name.offline {
+  color: #aaaab3;
 }
 #players b {
   font: 13px var(--pixel);
@@ -751,6 +784,12 @@ aside {
   }
 }
 @media (max-width: 560px) {
+  #task {
+    gap: 8px;
+  }
+  #encore {
+    justify-content: center;
+  }
   .bar,
   .utilities {
     gap: 6px;
@@ -851,7 +890,7 @@ aside {
   background: #423064;
   box-shadow: inset 3px 0 var(--gold);
 }
-.revealing #players li.receiving .name {
+.revealing #players li.receiving .name:not(.offline) {
   width: fit-content;
   max-width: 100%;
   color: var(--gold);
@@ -885,7 +924,7 @@ aside {
   box-shadow: inset 3px 0 #ff5369;
 }
 .rejected #players li.receiving b,
-.rejected #players li.receiving .name,
+.rejected #players li.receiving .name:not(.offline),
 .gain.loss,
 .flyer.loss {
   color: #ff5369;

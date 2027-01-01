@@ -2,7 +2,7 @@ import { $, button, input } from './ui';
 import { board, color, highlight, preview } from './board';
 import { type State, type Point, numberOf, signed, voteTally } from './state';
 import { reveal } from './reveal';
-import { cueAlert } from './sound';
+import { turnAlert } from './sound';
 import { setView, resetSpace, showSpace } from './space';
 import './room.css';
 
@@ -95,11 +95,16 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
       row.onpointerenter = () => highlight(p.name);
       row.onpointerleave = () => highlight(null);
       const details = element('div', '');
-      details.append(element('span', p.name, 'name'));
+      const name = element('span', p.name, 'name');
+      if (!p.online) {
+        name.classList.add('offline');
+        name.ariaLabel = p.name + ', disconnected';
+      }
+      details.append(name);
       if (p.name === s.you) row.className = 'me';
       const label = p.name === s.sayer ? 'Color picker' : p.name === s.you ? 'You' : '';
       const guesses = s.guesses.filter((g) => g.name === p.name);
-      const line = element('div', p.online ? label : 'Away', 'label');
+      const line = element('div', label, 'label');
       for (const g of guesses) {
         const sample = element('span', '', 'sample');
         sample.style.background = color(g.point);
@@ -124,6 +129,19 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
 let selected = -1;
 const say = $<HTMLFormElement>('#say'),
   cue = input('cue');
+const task = $('#task');
+function instruct(text: string) {
+  const instruction = $('#instruction');
+  if (instruction.textContent !== text) instruction.textContent = text;
+}
+
+function firstCue() {
+  if (selected < 0) instruct('Pick one of four colors');
+  else instruct(cue.value.trim() ? 'Send cue 1' : 'Type a one-word cue');
+}
+cue.oninput = () => {
+  if (state.phase === 'choose') firstCue();
+};
 say.onsubmit = (e) => {
   e.preventDefault();
   cue.value = cue.value.trim().replace(/\s+/g, ' ');
@@ -154,6 +172,7 @@ function compose(s: State) {
         preview(pt);
         for (const b of document.querySelectorAll('.choice')) b.ariaPressed = String(el === b);
         button('send').disabled = false;
+        firstCue();
         cue.focus();
       };
       return el;
@@ -163,11 +182,12 @@ function compose(s: State) {
 
 const action = button('action');
 let preferRGB = false;
+function switchView(rgb: boolean) {
+  preferRGB = rgb;
+  show(state);
+}
 for (const id of ['hsl', 'rgb']) {
-  button(id).onclick = () => {
-    preferRGB = id === 'rgb';
-    show(state);
-  };
+  button(id).onclick = () => switchView(id === 'rgb');
 }
 
 let stopReveal: (() => void) | undefined;
@@ -206,8 +226,14 @@ function show(s: State) {
   const rgb = setView(s, preferRGB, animate);
   const mine = guesses.find((g) => g.name === you && g.pass === hints.length);
   const active = phase === 'guess' && !!you && !own && !mine;
-  const done = guesses.filter((g) => g.pass === hints.length).length;
-  const progress = done + ' of ' + (players.length - 1) + ' locked in';
+  const guessers = players.filter((p) => p.name !== sayer);
+  const locked = guesses.filter((g) => g.pass === hints.length).map((g) => g.name);
+  const progress = locked.length + ' of ' + guessers.length + ' locked in';
+  function waiting(done: string[], verb: string) {
+    const left = guessers.filter((p) => !done.includes(p.name));
+    if (left.length === 1) return 'Waiting for ' + left[0].name + ' to ' + verb;
+    return 'Waiting for ' + left.length + (verb === 'vote' ? ' votes' : ' guesses');
+  }
   const winners = scores(s, publicTarget, animate);
   deadline = s.remaining ? performance.now() + s.remaining * 1000 : 0;
   tick();
@@ -220,19 +246,21 @@ function show(s: State) {
   $('#role').textContent = you ?? 'Observer';
   $('#lobby').hidden = phase !== 'lobby';
   const voting = phase === 'vote' || phase === 'invalid';
+  const needsVote = phase === 'vote' && !!you && !own && s.vote === null;
+  const canStart = phase === 'lobby' && s.hosting && players.length >= 2;
+  const canAdvance = phase === 'reveal' && !animate && !s.rejected && s.hosting;
   $('#ballot').hidden = !voting;
   say.hidden = !(own && (phase === 'choose' || phase === 'encore'));
+  const hadTask = !task.hidden;
+  task.hidden = say.hidden && !needsVote && !active && !canStart && !canAdvance;
   if (next) {
     const encore = own && phase === 'encore';
     $('.play').classList.toggle('encore', encore);
+    $(encore ? '#encore' : '.headline').prepend(task);
     $(encore ? '#auto-reveal' : '.meta').append($('#clock'));
     if (voting) $('#ballot').prepend($('#hints'));
     else $('.headline').append($('#hints'));
     if (!say.hidden) compose(s);
-    if (encore) {
-      cueAlert();
-      say.scrollIntoView({ block: 'nearest' });
-    }
   }
   $('#hints').textContent = voting || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
   const status = $('#status'),
@@ -240,55 +268,57 @@ function show(s: State) {
     chip = $('#chip');
   chip.hidden = action.hidden = true;
   action.disabled = false;
+  status.textContent = '';
   function swatch(pt: Point) {
     chip.hidden = false;
     chip.style.background = color(pt);
   }
-  function offer(label: string, type: string, body: object = {}) {
+  function offer(label: string, onClick: () => void) {
     action.textContent = label;
     action.hidden = false;
-    action.onclick = () => send(type, body);
+    action.onclick = onClick;
   }
   if (s.target) swatch(s.target);
   switch (phase) {
     case 'lobby':
-      status.textContent = 'Waiting for players';
-      prompt.textContent =
-        players.length < 2
-          ? 'You need at least two players.'
-          : s.hosting
-            ? 'Everyone here?'
-            : 'Waiting for the game to start.';
+      if (players.length < 2) status.textContent = 'Waiting for players';
+      else if (canStart) instruct('Start when ready');
+      else status.textContent = 'Waiting for the game to start';
+      prompt.textContent = players.length < 2 ? 'You need at least two players.' : players.length + ' players joined';
       if (s.hosting) {
-        offer('Start game', 'start');
+        offer('Start game', () => send('start'));
         action.disabled = players.length < 2;
       }
       break;
     case 'choose':
-      status.textContent = own ? 'Choose a color' : 'Waiting for ' + sayer + ' to pick a color';
-      prompt.textContent = own ? 'Avoid color names and positions.' : 'Get ready for a one-word cue.';
+      if (own) firstCue();
+      else status.textContent = 'Waiting for ' + sayer + '’s cue';
+      prompt.textContent = own
+        ? 'Avoid color names and positions.'
+        : you
+          ? 'You’ll vote on the cue next.'
+          : 'Watching the color picker.';
       break;
     case 'vote':
     case 'invalid': {
       const invalid = phase === 'invalid';
       const eligible = !!you && !own;
-      status.textContent = sayer + ' · Cue ' + hints.length;
+      if (needsVote) instruct('Vote on ' + sayer + '’s ' + (hints.length === 1 ? 'cue' : 'second cue'));
+      else status.textContent = invalid ? sayer + ' · Cue ' + hints.length : waiting(s.voters, 'vote');
       $('#ballot').classList.toggle('sayer', own);
       $('#ballot').classList.toggle('invalid', invalid);
       $('#tally').textContent = voteTally(s);
       $('#voters').replaceChildren(
-        ...players
-          .filter((p) => p.name !== sayer)
-          .map(({ name }) => {
-            const icon = badge(s, name);
-            const voted = s.voters.includes(name);
-            icon.classList.toggle('voted', voted);
-            icon.title = name + (voted ? ' · Voted' : ' · Waiting');
-            icon.ariaLabel = icon.title;
-            return icon;
-          }),
+        ...guessers.map(({ name }) => {
+          const icon = badge(s, name);
+          const voted = s.voters.includes(name);
+          icon.classList.toggle('voted', voted);
+          icon.title = name + (voted ? ' · Voted' : ' · Waiting');
+          icon.ariaLabel = icon.title;
+          return icon;
+        }),
       );
-      $('#ballot .actions').hidden = $('#ballot p').hidden = invalid || !eligible || s.vote !== null;
+      $('#ballot .actions').hidden = $('#ballot p').hidden = !needsVote;
       if (invalid) {
         $('#question').textContent = 'Hint invalid';
         prompt.textContent = sayer + ' will lose ' + penalty + ' and skip this turn.';
@@ -301,23 +331,23 @@ function show(s: State) {
           : s.vote
             ? 'You voted valid'
             : 'You voted invalid';
-      const left = players.length - 1 - s.voters.length;
       prompt.textContent =
         s.invalidVotes >= 2
-          ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')
+          ? 'This cue will be rejected when voting ends.'
           : players.length === 2
             ? 'One vote alone can’t reject a hint.'
             : 'Two invalid votes cost the color picker ' + penalty + ' and skip this turn.';
       break;
     }
     case 'guess':
-      status.textContent = own
-        ? progress + (hints.length === 1 ? ' · Cue 2 is next' : '')
-        : sayer + ' · Cue ' + hints.length;
+      if (!active) {
+        status.textContent = waiting(locked, 'guess') + (own && hints.length === 1 ? ' · Cue 2 is next' : '');
+        prompt.textContent = mine ? 'Guess ' + hints.length + ' locked in.' : (own ? 'Your target · ' : '') + progress;
+      }
       if (mine) swatch(mine.point);
-      if (!active) prompt.textContent = own ? 'Your target' : (mine ? 'Locked in!  ' : '') + progress;
       break;
     case 'encore':
+      if (own) instruct('Send cue 2 or reveal');
       status.textContent = own ? 'First cue' : 'Waiting for ' + sayer + ' to decide';
       prompt.textContent = own ? 'Your target  ·  ' + progress : 'The color picker can send cue 2 or reveal now.';
       break;
@@ -338,9 +368,15 @@ function show(s: State) {
         prompt.textContent =
           'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts';
       }
-      if (phase === 'finished') status.textContent = winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!');
-      if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
-      else if (phase === 'reveal' && !s.rejected) prompt.textContent += '  ·  Waiting for the next turn';
+      if (phase === 'finished') {
+        status.textContent = winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!');
+        if (s.hosting) offer('Play again', () => send('replay'));
+      } else {
+        if (s.rejected) prompt.textContent += ' · Next turn starts automatically';
+        else if (canAdvance) instruct('Start the next turn');
+        else prompt.textContent += '  ·  Waiting for the next turn';
+        if (s.hosting) offer('Next turn', () => send('next'));
+      }
     }
   }
   board(s, active, (point, conflict) => {
@@ -349,19 +385,26 @@ function show(s: State) {
     if (!active) return;
     if (point) swatch(point);
     if (rgb) {
-      prompt.textContent = conflict ? 'Inside a locked bubble.' : 'Pick on the HSL map.';
+      instruct('Switch to the HSL map');
+      prompt.textContent = 'RGB space is view only.';
+      offer('HSL map', () => switchView(false));
       return;
     }
-    let message = point ? 'Your guess  ·  ' + progress : 'Tap or drag to pick a color.';
+    instruct(conflict ? 'Pick another spot' : (point ? 'Confirm guess ' : 'Make guess ') + hints.length);
+    let message = point ? 'Not locked in yet.' : 'Tap or drag, then confirm.';
     if (conflict) {
       if (settings.mode === 'standard') message = 'Spot taken. Try another.';
       else if (conflict.name === you) message = 'This is too close to your first guess!';
       else message = "This is too close to another player's guess!";
     }
     if (prompt.textContent !== message) prompt.textContent = message;
-    offer('Confirm', 'guess', { point });
+    offer('Confirm', () => send('guess', { point }));
     action.disabled = !point || !!conflict;
   });
+  if (!task.hidden && (next || !hadTask)) {
+    if (deadline) turnAlert(own);
+    if (task.getBoundingClientRect().top < 0) task.scrollIntoView({ block: 'start' });
+  }
   if (animate) stopReveal = reveal(s, finishReveal);
 }
 connect();

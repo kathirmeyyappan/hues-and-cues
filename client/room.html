@@ -39,6 +39,10 @@
       </div>
       <section class="play panel">
         <div class="headline">
+          <div id="task" role="status" aria-atomic="true" hidden>
+            <strong>Your turn</strong>
+            <span id="instruction"></span>
+          </div>
           <div id="status"></div>
           <div id="hints"></div>
         </div>
@@ -76,7 +80,6 @@
           </section>
           <form id="say" hidden>
             <div id="encore" hidden>
-              <strong role="status">Your turn · Cue 2</strong>
               <span id="auto-reveal">Reveals in </span>
             </div>
             <div id="choices"></div>
