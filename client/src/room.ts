@@ -1,6 +1,6 @@
 import { $, button, input } from './ui';
 import { board, color, highlight } from './board';
-import { type State, type Point, numberOf, signed } from './state';
+import { type State, type Point, numberOf, signed, voteTally } from './state';
 import { reveal } from './reveal';
 import { setView, resetSpace, showSpace } from './space';
 import './room.css';
@@ -256,7 +256,7 @@ function show(s: State) {
       const eligible = !!you && !own;
       status.textContent = sayer + ' · Cue ' + hints.length;
       $('#ballot').classList.toggle('invalid', invalid);
-      $('#tally').textContent = s.invalidVotes + '/2 voted invalid';
+      $('#tally').textContent = voteTally(s);
       $('#voters').replaceChildren(
         ...players
           .filter((p) => p.name !== sayer)

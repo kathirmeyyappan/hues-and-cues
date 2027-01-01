@@ -1,7 +1,7 @@
 import { $, button } from './ui';
 import { color } from './board';
 import { clamp, distance, mix, position, scene } from './scene';
-import { numberOf, signed, type State } from './state';
+import { numberOf, signed, voteTally, type State } from './state';
 
 const playbackRate = 0.8;
 const standardPoints = ['Outside · 0 pts', 'Just outside · 1 pt', 'In frame · 2 pts', 'Exact match · 3 pts'];
@@ -76,7 +76,7 @@ export function reveal(s: State, finish: () => void) {
   skip.textContent = 'Skip';
   skip.onclick = finish;
   $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : 'Color revealed';
-  $('#prompt').textContent = s.rejected ? s.invalidVotes + '/2 voted invalid · Turn skipped' : 'Target color';
+  $('#prompt').textContent = s.rejected ? voteTally(s) + ' · Turn skipped' : 'Target color';
   if (party && !s.rejected) $('#slice').dataset.distance = '50+ pts inside the sphere';
 
   function tick(now: number) {
