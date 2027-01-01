@@ -264,6 +264,7 @@ canvas,
   min-width: 42px;
 }
 #lobby,
+#ballot,
 #say {
   position: absolute;
   top: 50%;
@@ -274,6 +275,25 @@ canvas,
   gap: 16px;
   padding: 26px;
   z-index: 2;
+}
+#ballot {
+  width: min(100%, 430px);
+  padding: clamp(14px, 3vw, 25px);
+  gap: 12px;
+}
+#ballot h2 {
+  font-size: clamp(12px, 2vw, 16px);
+}
+#ballot p {
+  font-size: clamp(18px, 2.5vw, 23px);
+  color: var(--muted);
+}
+#invalid {
+  color: #ffabb1;
+  background: #582b49;
+}
+.stage:has(#ballot:not([hidden])) #map {
+  filter: brightness(0.45);
 }
 #lobby p {
   color: var(--muted);
@@ -700,6 +720,28 @@ aside {
     0 0 12px #ffcd6890;
   -webkit-text-stroke: 4px var(--ink);
   paint-order: stroke fill;
+}
+.rejected #map {
+  background: var(--ink);
+}
+.rejected #map > canvas:first-child {
+  opacity: 0.28;
+}
+.rejected #players li.receiving {
+  background: #56243f;
+  box-shadow: inset 3px 0 #ff5369;
+}
+.rejected #players li.receiving b,
+.rejected #players li.receiving .name,
+.gain.loss,
+.flyer.loss {
+  color: #ff5369;
+}
+.flyer.loss {
+  font-size: clamp(28px, 4vw, 50px);
+  text-shadow:
+    0 3px var(--ink),
+    0 0 15px #ff364c80;
 }
 .flyer.zero {
   color: white;

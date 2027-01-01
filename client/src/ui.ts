@@ -14,6 +14,8 @@ dialog.innerHTML = `
 <p>Gather at least two players. Observers can host and watch without taking turns.</p>
 <h3>Your turn to pick</h3>
 <p>Pick one of four colors and give a one-word cue in 60 seconds. Avoid basic color names, coordinates and pointing. Only you can see the target.</p>
+<h3>Vote on each cue</h3>
+<p>Basic color names and position words are blocked before submission. Guessers have 10 seconds to vote on each cue. Two invalid votes cost the sayer 50 points and skip the whole turn, including any first guesses. Scores can go below zero. With fewer than two invalid votes, guessing begins.</p>
 <h3>Your turn to guess</h3>
 <p>Tap or drag, then confirm within 45 seconds. Everyone guesses at once. Locked guesses are visible and reserve their spots. The sayer can reveal now or give a two-word cue for another guess.</p>
 <h3>Standard mode</h3>

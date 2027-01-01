@@ -15,6 +15,13 @@ class Rules(unittest.TestCase):
         self.game.settings.mode = mode
         self.do("A", "start")
 
+    def approve(self):
+        self.assertEqual(self.game.phase, "vote")
+        for name in self.game.players:
+            if name != self.game.sayer:
+                self.do(name, "vote", valid=True)
+        self.assertEqual(self.game.phase, "guess")
+
     def test_frame_includes_corners(self):
         self.assertEqual([points((5, 5), (5 + n, 5 + n)) for n in range(4)], [3, 2, 1, 0])
 
@@ -37,6 +44,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(g.view("A")["choices"]), 4)
         self.assertFalse(g.view("B")["choices"])
         self.do("A", "hint", index=1, text="Cherry")
+        self.approve()
         for who in ["B", None]:
             self.assertIsNone(g.view(who)["target"])
         self.do("C", "guess", point=list(g.target))
@@ -50,9 +58,11 @@ class Rules(unittest.TestCase):
         self.start()
         self.game.choices[0] = (8, 8)
         self.do("A", "hint", index=0, text="Pear")
+        self.approve()
         self.do("B", "guess", point=[8, 8])
         self.do("C", "guess", point=[8, 7])
         self.do("A", "hint", text="Fresh fruit")
+        self.approve()
         with self.assertRaisesRegex(ValueError, "taken"):
             self.do("C", "guess", point=[8, 8])
         self.do("C", "guess", point=[6, 6])
@@ -63,11 +73,13 @@ class Rules(unittest.TestCase):
         self.start("party")
         self.game.choices[0] = (0, 0.5, 1)
         self.do("A", "hint", index=0, text="Stop")
+        self.approve()
         self.do("B", "guess", point=[1, 0.5, 1])
         with self.assertRaisesRegex(ValueError, "taken"):
             self.do("C", "guess", point=[0, 0.5, 0.96])
         self.do("C", "guess", point=[0, 0.5, 0.8])
         self.do("A", "hint", text="Fire truck")
+        self.approve()
         self.do("B", "guess", point=[0, 0.45, 1])
         self.do("C", "guess", point=[0, 0, 1])
         self.assertEqual(self.game.players["A"].score, 100)
@@ -77,6 +89,7 @@ class Rules(unittest.TestCase):
     def test_one_winner_of_race(self):
         self.start()
         self.do("A", "hint", index=0, text="Ice")
+        self.approve()
         self.do("B", "guess", point=[3, 3])
         with self.assertRaisesRegex(ValueError, "taken"):
             self.do("C", "guess", point=[3, 3])
@@ -105,6 +118,7 @@ class Rules(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.do(name, "hint", index=index, text=text)
         self.do("A", "hint", index=1, text="Pine")
+        self.approve()
         for name, pt in [(None, [1, 1]), ("A", [1, 1]), ("B", [1, 16]), ("B", [1.0, 0]), ("C", [True, 1])]:
             with self.assertRaises(ValueError):
                 self.do(name, "guess", point=pt)
@@ -118,8 +132,106 @@ class Rules(unittest.TestCase):
         self.start("party")
         step = self.game.step
         self.do("A", "hint", index=0, text="Sun")
+        self.approve()
         with self.assertRaises(ValueError):
             self.game.act("B", False, {"step": step, "type": "guess", "point": [0, 0, 0]})
         for pt in [[0, -1, 0], [0, float("nan"), 0], [1, 1], [1, "0", 1]]:
             with self.assertRaises(ValueError):
                 self.do("B", "guess", point=pt)
+
+    def test_banned_words_keep_cue_private_and_allow_retry(self):
+        self.start()
+        g = self.game
+        deadline = g.deadline
+        for word in ["RED!", "blue-green", "grey", "near", "nearer", "Far", "farther", "RIGHT", "ｙｅｌｌｏｗ"]:
+            with self.subTest(word=word), self.assertRaisesRegex(ValueError, "banned"):
+                self.do("A", "hint", index=0, text=word)
+        self.assertEqual((g.phase, g.target, g.hints, g.deadline), ("choose", None, [], deadline))
+        self.do("A", "hint", index=0, text="Blueberry")
+        self.approve()
+        g.advance()
+        for text in ["Fresh orange", "Closer please", "Fresh (BLUE)"]:
+            with self.assertRaisesRegex(ValueError, "banned"):
+                self.do("A", "hint", text=text)
+        self.assertEqual((g.phase, g.hints), ("encore", ["Blueberry"]))
+        self.do("A", "hint", text="Fresh fruit")
+        self.approve()
+
+    def test_vote_eligibility_privacy_timeout_and_stale_messages(self):
+        self.start()
+        g = self.game
+        self.do("A", "hint", index=0, text="Grass")
+        step = g.step
+        for name, vote in [(None, True), ("A", False), ("Nobody", False), ("C", 0), ("C", "false")]:
+            with self.assertRaises(ValueError):
+                self.do(name, "vote", valid=vote)
+        with self.assertRaises(ValueError):
+            self.do("B", "guess", point=[4, 5])
+        self.do("B", "vote", valid=False)
+        self.assertIs(g.view("B")["vote"], False)
+        for who in ["C", None]:
+            view = g.view(who)
+            self.assertEqual(view["voted"], 1)
+            self.assertIsNone(view["vote"])
+            self.assertIsNone(view["target"])
+        with self.assertRaisesRegex(ValueError, "Already"):
+            self.do("B", "vote", valid=False)
+        g.advance()
+        self.assertEqual(g.phase, "guess")
+        self.assertFalse(g.votes)
+        with self.assertRaisesRegex(ValueError, "ended"):
+            g.act("C", False, {"type": "vote", "step": step, "valid": False})
+        self.assertEqual(g.players["A"].score, 0)
+
+    def test_rejection_skips_turn_once_and_can_go_negative(self):
+        g = self.game
+        g.players["D"] = Player("D")
+        self.start()
+        g.advance()
+        self.do("A", "next")
+        self.do("B", "hint", index=0, text="Pear")
+        self.do("A", "vote", valid=False)
+        self.do("C", "vote", valid=False)
+        self.assertEqual((g.rejected, g.phase), (True, "reveal"))
+        self.assertEqual([p.score for p in g.players.values()], [0, -50, 0, 0])
+        self.assertEqual(g.players["B"].gained, -50)
+        self.assertGreater(g.view(None)["remaining"], 0)
+        with self.assertRaises(ValueError):
+            self.do("D", "vote", valid=False)
+        g.advance()
+        self.assertEqual((g.phase, g.sayer, g.turn), ("choose", "C", 3))
+        self.assertFalse(g.rejected)
+        self.assertEqual((g.players["B"].score, g.players["B"].gained), (-50, 0))
+
+    def test_second_cue_has_fresh_vote_and_rejection_voids_guesses(self):
+        self.start("party")
+        g = self.game
+        self.do("A", "hint", index=0, text="Ocean")
+        self.do("B", "vote", valid=False)
+        self.do("C", "vote", valid=True)
+        self.do("B", "guess", point=list(g.target))
+        g.advance()
+        self.do("A", "hint", text="Deep sea")
+        self.assertEqual(g.view("B")["voted"], 0)
+        self.do("C", "vote", valid=False)
+        self.assertEqual(g.phase, "vote")
+        self.do("B", "vote", valid=False)
+        self.assertEqual([p.score for p in g.players.values()], [-50, 0, 0])
+        self.assertFalse(g.guesses)
+        self.assertIsNone(g.view(None)["target"])
+
+    def test_last_rejection_finishes_and_replay_resets(self):
+        self.start()
+        g = self.game
+        for name in "ABC":
+            self.do(name, "hint", index=0, text="Ocean")
+            for voter in g.players:
+                if voter != name:
+                    self.do(voter, "vote", valid=False)
+            if name != "C":
+                g.advance()
+        self.assertEqual((g.phase, g.deadline), ("finished", 0))
+        self.assertEqual([p.score for p in g.players.values()], [-50, -50, -50])
+        self.do("A", "replay")
+        self.assertFalse(g.rejected)
+        self.assertTrue(all(p.score == p.gained == 0 for p in g.players.values()))

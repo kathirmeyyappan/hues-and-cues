@@ -1,7 +1,9 @@
 import colorsys
 import math
 import random
+import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -19,7 +21,13 @@ RADIUS = 18
 HALF_SCORE = 64
 # The lowest raw score that rounds to 50 is 49.5.
 BONUS_RADIUS = HALF_SCORE * math.sqrt(-math.log2(49.5 / 100))
-SECONDS = {"choose": 60, "guess": 45, "encore": 30}
+SECONDS = {"choose": 60, "vote": 10, "guess": 45, "encore": 30}
+BANNED_WORDS = frozenset("""
+    black white gray grey red orange yellow green blue purple brown pink violet indigo
+    near nearer nearest close closer closest far farther farthest further furthest
+    left right up down above below higher lower top bottom middle center centre
+    north south east west upper horizontal vertical diagonal row column corner
+""".split())
 Point = tuple[float, ...]
 
 
@@ -43,6 +51,15 @@ def palette(party: bool) -> list[Point]:
     if party:
         return [(random.random(), random.uniform(0.18, 0.82), random.uniform(0.35, 1)) for _ in range(4)]
     return [divmod(i, ROWS) for i in random.sample(range(COLUMNS * ROWS), 4)]
+
+
+def validate_cue(text, count):
+    if not isinstance(text, str) or len(text) > 40 or len(text.split()) != count:
+        raise ValueError(f"Use exactly {count} word" + ("s." if count > 1 else "."))
+    for word in re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", text).casefold()):
+        if word in BANNED_WORDS:
+            raise ValueError(f'“{word}” is banned. Try another cue.')
+    return " ".join(text.split())
 
 
 def valid(point, party: bool) -> bool:
@@ -71,6 +88,8 @@ class Game:
     choices: list[Point] = field(default_factory=list)
     target: Point | None = None
     hints: list[str] = field(default_factory=list)
+    rejected: bool = False
+    votes: dict[str, bool] = field(default_factory=dict)
     guesses: dict[tuple[str, int], Point] = field(default_factory=dict)
 
     @property
@@ -82,10 +101,13 @@ class Game:
     def party(self):
         return self.settings.mode == "party"
 
-    def enter(self, phase):
+    def enter(self, phase, *, rejected=False):
         self.phase = phase
+        self.votes.clear()
+        self.rejected = rejected
         self.step += 1
-        self.deadline = time.monotonic() + SECONDS[phase] if phase in SECONDS else 0
+        seconds = 6 if rejected and phase == "reveal" else SECONDS.get(phase, 0)
+        self.deadline = time.monotonic() + seconds if seconds else 0
 
     def choose(self):
         self.turn += 1
@@ -118,18 +140,29 @@ class Game:
             if self.phase == "encore" and action == "reveal":
                 return self.reveal()
             if action == "hint" and self.phase in ("choose", "encore"):
-                text = msg.get("text")
                 count = len(self.hints) + 1
-                if not isinstance(text, str) or len(text) > 40 or len(text.split()) != count:
-                    raise ValueError(f"Use exactly {count} word" + ("s." if count > 1 else "."))
+                text = validate_cue(msg.get("text"), count)
                 if count == 1:
                     index = msg.get("index")
                     if type(index) is not int or not 0 <= index < 4:
                         raise ValueError("Choose one color first.")
                     self.target = self.choices[index]
-                self.hints.append(" ".join(text.split()))
-                return self.enter("guess")
-        if name in self.players and name != self.sayer and action == "guess" and self.phase == "guess":
+                self.hints.append(text)
+                return self.enter("vote")
+        if name not in self.players or name == self.sayer:
+            raise ValueError("You can't do that right now.")
+        if action == "vote" and self.phase == "vote":
+            if name in self.votes:
+                raise ValueError("Already voted.")
+            if not isinstance(msg.get("valid"), bool):
+                raise ValueError("Vote valid or invalid.")
+            self.votes[name] = msg["valid"]
+            if sum(not vote for vote in self.votes.values()) >= 2:
+                return self.reveal(rejected=True)
+            if len(self.votes) == len(self.players) - 1:
+                self.advance()
+            return
+        if action == "guess" and self.phase == "guess":
             key = (name, len(self.hints))
             if key in self.guesses:
                 raise ValueError("Already locked in.")
@@ -149,13 +182,21 @@ class Game:
         raise ValueError("You can't do that right now.")
 
     def advance(self):
-        if self.phase == "guess" and len(self.hints) == 1:
+        if self.phase == "vote":
+            self.enter("guess")
+        elif self.phase == "guess" and len(self.hints) == 1:
             self.enter("encore")
+        elif self.phase == "reveal" and self.rejected:
+            self.choose()
         elif self.deadline:
             self.reveal()
 
-    def reveal(self):
-        if self.target is not None:
+    def reveal(self, rejected=False):
+        if rejected:
+            self.guesses.clear()
+            self.target = None
+            self.players[self.sayer].gained = -50
+        elif self.target is not None:
             for name, p in self.players.items():
                 if name == self.sayer:
                     continue
@@ -163,9 +204,10 @@ class Game:
                 p.gained = max(scores, default=0) if self.party else sum(scores)
                 bonus = 50 * (p.gained >= 50) if self.party else sum(n >= 2 for n in scores)
                 self.players[self.sayer].gained += bonus
-            for player in self.players.values():
-                player.score += player.gained
-        self.enter("finished" if self.turn == len(self.players) * self.settings.rounds else "reveal")
+        for player in self.players.values():
+            player.score += player.gained
+        last = self.turn == len(self.players) * self.settings.rounds
+        self.enter("finished" if last else "reveal", rejected=rejected)
 
     def view(self, name):
         public = self.phase in ("reveal", "finished")
@@ -179,6 +221,9 @@ class Game:
             "remaining": max(0, self.deadline - time.monotonic()),
             "you": name,
             "hints": self.hints,
+            "rejected": self.rejected,
+            "vote": self.votes.get(name),
+            "voted": len(self.votes),
             "choices": self.choices if own and self.phase == "choose" else [],
             "target": self.target if public or own else None,
             "radius": RADIUS,

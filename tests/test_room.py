@@ -57,7 +57,10 @@ class Sessions(unittest.TestCase):
                     target = a.receive_json()["target"]
                     self.assertIsNone(tv.receive_json()["target"])
                     self.assertIsNone(b.receive_json()["target"])
-                    b.send_json({"step": 2, "type": "guess", "point": target})
+                    b.send_json({"step": 2, "type": "vote", "valid": False})
+                    for ws in (tv, a, b):
+                        self.assertEqual(ws.receive_json()["phase"], "guess")
+                    b.send_json({"step": 3, "type": "guess", "point": target})
                     for ws in (tv, a, b):
                         self.assertEqual(ws.receive_json()["phase"], "encore")
                     b.close()
@@ -68,7 +71,7 @@ class Sessions(unittest.TestCase):
                     self.assertEqual(again.receive_json()["guesses"][0]["point"], target)
                     a.receive_json()
                     tv.receive_json()
-                    a.send_json({"type": "reveal", "step": 3})
+                    a.send_json({"type": "reveal", "step": 4})
                     self.assertEqual(tv.receive_json()["players"][1]["score"], 3)
 
     def test_finished_game_history(self):
@@ -95,20 +98,23 @@ class Sessions(unittest.TestCase):
                 b.receive_json()
                 self.assertEqual(c.get("/logins").json(), [])
                 a.send_json({"type": "start", "step": 0})
-                for sayer, guesser, step in [(a, b, 1), (b, a, 5)]:
+                for sayer, guesser, step in [(a, b, 1), (b, a, 6)]:
                     target = sayer.receive_json()["choices"][0]
                     guesser.receive_json()
                     sayer.send_json({"type": "hint", "step": step, "text": "Sea", "index": 0})
                     sayer.receive_json()
                     guesser.receive_json()
-                    guesser.send_json({"type": "guess", "step": step + 1, "point": target})
+                    guesser.send_json({"type": "vote", "step": step + 1, "valid": True})
                     sayer.receive_json()
                     guesser.receive_json()
-                    sayer.send_json({"type": "reveal", "step": step + 2})
+                    guesser.send_json({"type": "guess", "step": step + 2, "point": target})
+                    sayer.receive_json()
+                    guesser.receive_json()
+                    sayer.send_json({"type": "reveal", "step": step + 3})
                     sayer.receive_json()
                     guesser.receive_json()
                     if step == 1:
-                        a.send_json({"type": "next", "step": 4})
+                        a.send_json({"type": "next", "step": 5})
             (game,) = c.get("/logins").json()
             self.assertEqual(game["mode"], "party")
             self.assertEqual(game["players"], [{"name": "A", "score": 150}, {"name": "B", "score": 150}])
