@@ -16,6 +16,7 @@ export type State = {
   hints: string[];
   rejected: boolean;
   vote: boolean | null;
+  voted: number;
   invalidVotes: number;
   choices: Point[];
   target: Point | null;

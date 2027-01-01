@@ -265,10 +265,13 @@ function show(s: State) {
           : s.vote
             ? 'You voted valid'
             : 'You voted invalid';
+      const left = players.length - 1 - s.voted;
       prompt.textContent =
-        players.length === 2
-          ? 'One vote alone can’t reject a hint.'
-          : 'Two invalid votes cost the sayer 50 pts and skip this turn.';
+        s.invalidVotes >= 2
+          ? 'Waiting for ' + left + ' more vote' + (left === 1 ? '.' : 's.')
+          : players.length === 2
+            ? 'One vote alone can’t reject a hint.'
+            : 'Two invalid votes cost the sayer 50 pts and skip this turn.';
       break;
     }
     case 'guess':

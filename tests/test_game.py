@@ -183,6 +183,30 @@ class Rules(unittest.TestCase):
             g.act("C", False, {"type": "vote", "step": step, "valid": False})
         self.assertEqual(g.players["A"].score, 0)
 
+    def test_votes_continue_past_threshold_until_all_vote_or_time_runs_out(self):
+        g = self.game
+        g.players["D"] = Player("D")
+        self.start()
+        for count in (3, 2):
+            self.do(g.sayer, "hint", index=0, text="Sky")
+            deadline = g.deadline
+            voters = [name for name in g.players if name != g.sayer]
+            for n, name in enumerate(voters[:count], 1):
+                self.assertEqual(g.phase, "vote")
+                self.assertEqual(g.deadline, deadline)
+                self.do(name, "vote", valid=False)
+                self.assertEqual(g.view(None)["invalidVotes"], n)
+            if count == 2:
+                self.assertEqual(g.phase, "vote")
+                g.advance()
+            self.assertEqual(g.phase, "invalid")
+            self.assertEqual(g.players[g.sayer].score, 0)
+            g.advance()
+            self.assertEqual(g.view(None)["invalidVotes"], count)
+            self.assertEqual(g.players[g.sayer].score, -50)
+            g.advance()
+            self.assertEqual(g.view(None)["invalidVotes"], 0)
+
     def test_rejection_skips_turn_once_and_can_go_negative(self):
         g = self.game
         g.players["D"] = Player("D")

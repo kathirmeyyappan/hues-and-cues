@@ -107,7 +107,7 @@ class Game:
 
     def enter(self, phase, *, rejected=False):
         self.phase = phase
-        if phase != "invalid":
+        if phase != "invalid" and not rejected:
             self.votes.clear()
         self.rejected = rejected
         self.step += 1
@@ -162,8 +162,6 @@ class Game:
             if not isinstance(msg.get("valid"), bool):
                 raise ValueError("Vote valid or invalid.")
             self.votes[name] = msg["valid"]
-            if self.invalid_votes >= 2:
-                return self.enter("invalid")
             if len(self.votes) == len(self.players) - 1:
                 self.advance()
             return
@@ -188,7 +186,7 @@ class Game:
 
     def advance(self):
         if self.phase == "vote":
-            self.enter("guess")
+            self.enter("invalid" if self.invalid_votes >= 2 else "guess")
         elif self.phase == "invalid":
             self.reveal(rejected=True)
         elif self.phase == "guess" and len(self.hints) == 1:
@@ -230,6 +228,7 @@ class Game:
             "hints": self.hints,
             "rejected": self.rejected,
             "vote": self.votes.get(name),
+            "voted": len(self.votes),
             "invalidVotes": self.invalid_votes,
             "choices": self.choices if own and self.phase == "choose" else [],
             "target": self.target if public or own else None,
