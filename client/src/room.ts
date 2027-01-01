@@ -228,7 +228,7 @@ function show(s: State) {
   $('#game').classList.toggle('rejected', s.rejected);
   $('#game').classList.toggle('finished', phase === 'finished' && !animate);
   const own = !!you && you === sayer;
-  const penalty = settings.mode === 'party' ? '50 points' : '1 point';
+  const penalty = settings.mode === 'hard' ? '50 points' : '1 point';
   if (previous?.turn !== s.turn) {
     preferRGB = own;
     resetSpace(own);

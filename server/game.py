@@ -5,14 +5,18 @@ import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
+
+
+def normalize_mode(mode):
+    return "hard" if mode == "party" else mode
 
 
 class Settings(BaseModel):
     room: str = Field(pattern=r"^[A-Z]{3,10}$")
-    mode: Literal["standard", "party"] = "standard"
+    mode: Annotated[Literal["standard", "hard"], BeforeValidator(normalize_mode)] = "standard"
     rounds: int = Field(default=1, ge=1, le=10)
 
 
@@ -47,8 +51,8 @@ def points(target: Point, guess: Point) -> int:
     return round(100 * 2 ** -((d / HALF_SCORE) ** 2))
 
 
-def palette(party: bool) -> list[Point]:
-    if party:
+def palette(hard_mode: bool) -> list[Point]:
+    if hard_mode:
         return [(random.random(), random.uniform(0.18, 0.82), random.uniform(0.35, 1)) for _ in range(4)]
     return [divmod(i, ROWS) for i in random.sample(range(COLUMNS * ROWS), 4)]
 
@@ -63,10 +67,10 @@ def validate_cue(text, max_words):
     return " ".join(words)
 
 
-def valid(point, party: bool) -> bool:
+def valid(point, hard_mode: bool) -> bool:
     if not isinstance(point, list):
         return False
-    if party:
+    if hard_mode:
         return len(point) == 3 and all(type(v) in (float, int) and 0 <= v <= 1 for v in point)
     return len(point) == 2 and all(type(v) is int and 0 <= v < n for v, n in zip(point, (COLUMNS, ROWS)))
 
@@ -99,8 +103,8 @@ class Game:
         return names[(self.turn - 1) % len(names)] if self.turn else None
 
     @property
-    def party(self):
-        return self.settings.mode == "party"
+    def hard_mode(self):
+        return self.settings.mode == "hard"
 
     @property
     def invalid_votes(self):
@@ -117,7 +121,7 @@ class Game:
 
     def choose(self):
         self.turn += 1
-        self.choices = palette(self.party)
+        self.choices = palette(self.hard_mode)
         self.target = None
         self.hints.clear()
         self.guesses.clear()
@@ -171,10 +175,10 @@ class Game:
             if key in self.guesses:
                 raise ValueError("Already locked in.")
             point = msg.get("point")
-            if not valid(point, self.party):
+            if not valid(point, self.hard_mode):
                 raise ValueError("Pick a spot on the board.")
             if any(
-                distance(tuple(point), old) < (RADIUS if self.party else 1) for old in self.guesses.values()
+                distance(tuple(point), old) < (RADIUS if self.hard_mode else 1) for old in self.guesses.values()
             ):
                 raise ValueError("That spot is taken. Try another.")
             self.guesses[key] = tuple(point)
@@ -201,14 +205,14 @@ class Game:
         if rejected:
             self.guesses.clear()
             self.target = None
-            self.players[self.sayer].gained = -50 if self.party else -1
+            self.players[self.sayer].gained = -50 if self.hard_mode else -1
         elif self.target is not None:
             for name, p in self.players.items():
                 if name == self.sayer:
                     continue
                 scores = [points(self.target, pt) for (who, _), pt in self.guesses.items() if who == name]
-                p.gained = max(scores, default=0) if self.party else sum(scores)
-                bonus = 50 * (p.gained >= 50) if self.party else sum(n >= 2 for n in scores)
+                p.gained = max(scores, default=0) if self.hard_mode else sum(scores)
+                bonus = 50 * (p.gained >= 50) if self.hard_mode else sum(n >= 2 for n in scores)
                 self.players[self.sayer].gained += bonus
         for player in self.players.values():
             player.score += player.gained

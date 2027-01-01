@@ -8,19 +8,19 @@ const playbackRate = 0.8;
 const standardPoints = ['Outside · 0 pts', 'Outer ring · 1 pt', 'Neighbor · 2 pts', 'Exact match · 3 pts'];
 
 function awards(s: State) {
-  const party = s.settings.mode === 'party';
+  const hard = s.settings.mode === 'hard';
   const target = s.target && position(s.target);
   const guesses = s.guesses.map((g) => {
     const pos = position(g.point);
     return { ...g, pos, seat: numberOf(s, g.name), fill: color(g.point), distance: distance(pos, target!) };
   });
   guesses.sort((a, b) => a.points! - b.points! || b.distance - a.distance);
-  const qualifying = guesses.filter((g) => g.points! >= (party ? 50 : 2));
-  const pins = new Set(party ? new Map(qualifying.map((g) => [g.seat, g])).values() : qualifying);
+  const qualifying = guesses.filter((g) => g.points! >= (hard ? 50 : 2));
+  const pins = new Set(hard ? new Map(qualifying.map((g) => [g.seat, g])).values() : qualifying);
   const earned = new Map<string, number>();
   const queue = guesses.map((g) => {
     const previous = earned.get(g.name) ?? 0;
-    const total = party ? Math.max(previous, g.points!) : previous + g.points!;
+    const total = hard ? Math.max(previous, g.points!) : previous + g.points!;
     earned.set(g.name, total);
     const player = s.players[g.seat - 1];
     return { ...g, previous, amount: total - previous, after: player.score - player.gained + total };
@@ -45,7 +45,7 @@ function rankPlayers(rows: HTMLElement[]) {
 
 export function reveal(s: State, finish: () => void) {
   const { guesses, pins, queue } = awards(s);
-  const party = s.settings.mode === 'party';
+  const hard = s.settings.mode === 'hard';
   const layer = document.createElement('canvas');
   const flyer = document.createElement('span');
   const game = $('#game');
@@ -58,7 +58,7 @@ export function reveal(s: State, finish: () => void) {
     outro = 750;
   const duration = Math.max(740, Math.min(1550, 12500 / queue.length));
   const bonusStart = intro + guesses.length * duration;
-  const combineAt = party ? 2400 : 1700;
+  const combineAt = hard ? 2400 : 1700;
   const bonusDuration = pins.size ? combineAt + 1220 : 1550;
   const start = performance.now();
   let frame = 0,
@@ -81,7 +81,7 @@ export function reveal(s: State, finish: () => void) {
   $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : s.sayer + ' · Color picker';
   $('#prompt').textContent = '';
   points.textContent = s.rejected ? voteTally(s) + ' · Turn skipped' : 'Color revealed';
-  if (party && !s.rejected) $('#slice').dataset.distance = 'Closer guesses earn more points';
+  if (hard && !s.rejected) $('#slice').dataset.distance = 'Closer guesses earn more points';
 
   function tick(now: number) {
     const elapsed = (now - start) * playbackRate;
@@ -99,7 +99,7 @@ export function reveal(s: State, finish: () => void) {
     const move = clamp(t / (award ? 0.34 : 1));
     const collection = bonus && pins.size ? { pins, time: bonusTime, combineAt } : null;
     const [x, y] = end >= outro ? [0, 0] : draw(index, move * move * (3 - 2 * move), elapsed / 1000, collection);
-    if (party) layer.style.opacity = String(index < 0 ? clamp(t * 5) : award ? 1 : clamp((1 - t) * 3));
+    if (hard) layer.style.opacity = String(index < 0 ? clamp(t * 5) : award ? 1 : clamp((1 - t) * 3));
     else layer.hidden = end >= outro;
 
     if (index !== current) {
@@ -123,13 +123,13 @@ export function reveal(s: State, finish: () => void) {
           $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Color picker bonus');
           points.textContent =
             'points' in award
-              ? party
+              ? hard
                 ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
                 : standardPoints[award.points!]
-              : party
+              : hard
                 ? pins.size + (pins.size === 1 ? ' player' : ' players') + ' at 50+ pts'
                 : pins.size + (pins.size === 1 ? ' guess' : ' guesses') + ' in frame';
-          if (party)
+          if (hard)
             $('#slice').dataset.distance =
               'distance' in award ? 'RGB distance · ' + award.distance.toFixed(1) : '50+ pts inside the sphere';
         }

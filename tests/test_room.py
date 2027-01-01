@@ -36,6 +36,13 @@ class Sessions(unittest.TestCase):
                     other.send_json({"key": "different"})
                     self.assertIn("fatal", other.receive_json())
 
+    def test_legacy_mode_creates_hard_room(self):
+        with TestClient(local) as c:
+            c.post("/create", json={"room": "OLD", "mode": "party"}).raise_for_status()
+            with c.websocket_connect("/ws?room=OLD&name=A") as ws:
+                ws.send_json({"key": "key"})
+                self.assertEqual(ws.receive_json()["settings"]["mode"], "hard")
+
     def test_observer_host_reconnect_and_turn(self):
         with TestClient(local) as c:
             ticket = c.post("/create", json={"room": "SKY"}).json()["ticket"]
@@ -75,6 +82,7 @@ class Sessions(unittest.TestCase):
                     self.assertEqual(tv.receive_json()["players"][1]["score"], 3)
 
     def test_finished_game_history(self):
+        import json
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
@@ -86,7 +94,7 @@ class Sessions(unittest.TestCase):
             patch.object(history, "LOG", Path(folder) / "games.jsonl"),
             TestClient(local) as c,
         ):
-            c.post("/create", json={"room": "ICE", "mode": "party"})
+            c.post("/create", json={"room": "ICE", "mode": "hard"})
             with (
                 c.websocket_connect("/ws?room=ICE&name=A") as a,
                 c.websocket_connect("/ws?room=ICE&name=B") as b,
@@ -116,6 +124,10 @@ class Sessions(unittest.TestCase):
                     if step == 1:
                         a.send_json({"type": "next", "step": 5})
             (game,) = c.get("/logins").json()
-            self.assertEqual(game["mode"], "party")
+            self.assertEqual(game["mode"], "hard")
             self.assertEqual(game["players"], [{"name": "A", "score": 150}, {"name": "B", "score": 150}])
             self.assertEqual(set(game), {"room", "mode", "rounds", "players", "at"})
+            legacy = json.dumps({**game, "mode": "party"})
+            history.LOG.write_text(legacy)
+            self.assertEqual(c.get("/logins").json(), [game])
+            self.assertEqual(history.LOG.read_text(), legacy)
