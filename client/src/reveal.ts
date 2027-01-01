@@ -77,8 +77,10 @@ export function reveal(s: State, finish: () => void) {
   skip.hidden = false;
   skip.textContent = 'Skip';
   skip.onclick = finish;
-  $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : 'Color revealed';
-  $('#prompt').textContent = s.rejected ? voteTally(s) + ' · Turn skipped' : 'Target color';
+  const points = $(s.rejected ? '#prompt' : '#points');
+  $('#status').textContent = s.rejected ? s.sayer + ' · Hint invalid' : s.sayer + ' · Color picker';
+  $('#prompt').textContent = '';
+  points.textContent = s.rejected ? voteTally(s) + ' · Turn skipped' : 'Color revealed';
   if (party && !s.rejected) $('#slice').dataset.distance = 'Closer guesses earn more points';
 
   function tick(now: number) {
@@ -119,7 +121,7 @@ export function reveal(s: State, finish: () => void) {
         row.scrollIntoView({ block: 'nearest' });
         if (!s.rejected) {
           $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Color picker bonus');
-          $('#prompt').textContent =
+          points.textContent =
             'points' in award
               ? party
                 ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
@@ -138,7 +140,7 @@ export function reveal(s: State, finish: () => void) {
         game.classList.add('standings');
         $('#players').scrollTop = 0;
         $('#status').textContent = 'Standings';
-        $('#prompt').textContent = 'Turn ' + s.turn + ' complete';
+        points.textContent = 'Turn ' + s.turn + ' complete';
       }
     }
     if (end >= outro + 300 && !ranked) {

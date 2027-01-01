@@ -130,7 +130,7 @@ footer,
 #instruction {
   text-wrap: balance;
 }
-.headline:has(#hints:not(:empty)) #status {
+:where(.headline:has(#hints:not(:empty))) #status {
   font: 24px/1 VT323;
   color: var(--muted);
 }
@@ -663,7 +663,48 @@ aside {
 }
 .finished #hints {
   color: var(--muted);
-  font: 24px/1 VT323;
+}
+.headline:has(#chip) {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: auto minmax(0, 1fr) fit-content(43%);
+  grid-template-areas:
+    'swatch target status'
+    'swatch cues points';
+  align-items: center;
+  text-align: left;
+  gap: 2px 16px;
+}
+.headline #chip {
+  grid-area: swatch;
+  width: clamp(48px, 6.6cqw, 68px);
+  margin-left: 2px;
+}
+#target {
+  grid-area: target;
+  font-size: 21px;
+  color: var(--muted);
+}
+.headline #hints {
+  grid-area: cues;
+}
+.headline:has(#chip) #hints {
+  font-size: clamp(14px, 2.35cqw, 24px);
+}
+.headline #status {
+  grid-area: status;
+}
+.headline:has(#chip) #status,
+#points {
+  text-align: right;
+}
+#points {
+  grid-area: points;
+  font-size: clamp(23px, 2vw, 32px);
+  color: var(--mint);
+}
+footer #task {
+  font-size: clamp(20px, 1.8vw, 26px);
 }
 @media (min-width: 881px) {
   #game:has(.encore) {
@@ -746,7 +787,7 @@ aside {
   .headline {
     min-height: 65px;
   }
-  .headline:has(#hints:not(:empty)) #status {
+  :where(.headline:has(#hints:not(:empty))) #status {
     font-size: 19px;
   }
   footer {
@@ -790,6 +831,25 @@ aside {
   }
 }
 @media (max-width: 560px) {
+  .headline:has(#chip) {
+    grid-template-columns: auto 1fr fit-content(43%);
+    grid-template-areas:
+      'swatch target target'
+      'swatch cues cues'
+      'status status points';
+    gap: 2px 12px;
+  }
+  .headline:has(#chip) #status {
+    text-align: left;
+    text-wrap: initial;
+  }
+  .headline:has(#chip) #status,
+  #points {
+    margin-top: 4px;
+  }
+  footer #instruction {
+    display: none;
+  }
   #task {
     gap: 8px;
   }

@@ -132,7 +132,7 @@ function scores(s: State, publicTarget: boolean, rolling: boolean) {
     }),
   );
   $('#audience').textContent = s.watching + ' watching';
-  return sorted.filter((p) => p.score === sorted[0].score).map((p) => p.name);
+  return sorted.filter((p) => p.score === sorted[0].score);
 }
 
 let selected = -1;
@@ -218,6 +218,7 @@ function show(s: State) {
   }
   const { phase, you, sayer, settings, hints, guesses, players } = s;
   const publicTarget = phase === 'reveal' || phase === 'finished';
+  const result = publicTarget && !!s.target;
   const animate =
     publicTarget &&
     next &&
@@ -265,7 +266,9 @@ function show(s: State) {
     lastTick = 6;
     const encore = own && phase === 'encore';
     $('.play').classList.toggle('encore', encore);
-    $(encore ? '#encore' : '.headline').prepend(task);
+    $(encore ? '#encore' : result ? 'footer' : '.headline').prepend(task);
+    $('#target').hidden = $('#points').hidden = !result;
+    $(result ? '.headline' : 'footer').prepend($('#chip'));
     $(encore ? '#auto-reveal' : '.meta').append($('#clock'));
     if (voting) $('#ballot').prepend($('#hints'));
     else $('.headline').append($('#hints'));
@@ -376,17 +379,20 @@ function show(s: State) {
             ? timeout + ' before sending the first cue. No points this turn.'
             : 'No first cue submitted. No points this turn.';
       } else {
-        status.textContent = 'Color revealed';
-        prompt.textContent =
-          'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts';
+        const bonus = players.find((p) => p.name === sayer)!.gained;
+        status.textContent = sayer + ' · Color picker';
+        const finished = phase === 'finished';
+        const points = finished ? winners[0].score : bonus;
+        $('#points').textContent = (finished ? points : signed(points)) + (points === 1 ? ' pt' : ' pts');
+        prompt.textContent = finished ? 'Color picker · ' + sayer + ' ' + signed(bonus) : '';
       }
       if (phase === 'finished') {
-        status.textContent = winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!');
+        status.textContent = winners.map((p) => p.name).join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!');
         if (s.hosting) offer('Play again', () => send('replay'));
       } else {
         if (s.rejected) prompt.textContent += ' · Next turn starts automatically';
         else if (canAdvance) instruct('Start the next turn');
-        else prompt.textContent += '  ·  Waiting for the next turn';
+        else prompt.textContent += (result ? '' : '  ·  ') + 'Waiting for the next turn';
         if (s.hosting) offer('Next turn', () => send('next'));
       }
     }
