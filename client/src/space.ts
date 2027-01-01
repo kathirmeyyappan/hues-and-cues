@@ -5,7 +5,6 @@ import { $, input } from './ui';
 
 const space = $<HTMLCanvasElement>('#space');
 const zoom = input('zoom');
-const board = $<HTMLCanvasElement>('#map canvas');
 let yaw = -0.72,
   pitch = 0.38;
 let paint: (() => void) | undefined;
@@ -32,7 +31,7 @@ export function resetSpace(sayer: boolean) {
 
 export function showSpace(s: State, pick: Point | null, blocked: boolean) {
   const pins = s.guesses.map((g) => ({ pos: position(g.point), seat: numberOf(s, g.name), fill: color(g.point) }));
-  const draw = scene(space, board, s.target, pins, s.bonusRadius);
+  const draw = scene(space, s.target, pins, s.bonusRadius);
   const radius = ['guess', 'encore'].includes(s.phase) ? s.radius : 0;
   paint = () => draw(-1, 1, 0, null, { yaw, pitch, zoom: +zoom.value / 100, radius, pick, blocked });
   paint();

@@ -3,6 +3,9 @@ import { color } from './board';
 import { clamp, distance, mix, position, scene } from './scene';
 import { numberOf, type State } from './state';
 
+const playbackRate = 0.8;
+const standardPoints = ['Outside · 0 pts', 'Just outside · 1 pt', 'In frame · 2 pts', 'Exact match · 3 pts'];
+
 function awards(s: State) {
   const party = s.settings.mode === 'party';
   const target = position(s.target!);
@@ -32,7 +35,10 @@ function rankPlayers(rows: HTMLElement[]) {
     const old = before.get(row)!;
     const now = row.getBoundingClientRect();
     const offset = 'translate(' + (old.left - now.left) + 'px,' + (old.top - now.top) + 'px)';
-    row.animate([{ transform: offset }, { transform: 'none' }], { duration: 680, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    row.animate([{ transform: offset }, { transform: 'none' }], {
+      duration: 680 / playbackRate,
+      easing: 'cubic-bezier(.2,.7,.2,1)',
+    });
   }
 }
 
@@ -44,7 +50,7 @@ export function reveal(s: State, finish: () => void) {
   const game = $('#game');
   const rows = new Map(s.players.map((p) => [p.name, $('#players [data-seat="' + numberOf(s, p.name) + '"]')]));
   const skip = button('action');
-  const draw = scene(layer, $<HTMLCanvasElement>('#map canvas'), s.target!, guesses, s.bonusRadius);
+  const draw = scene(layer, s.target!, guesses, s.bonusRadius);
   const intro = 1250,
     outro = 750;
   const duration = Math.max(740, Math.min(1550, 12500 / queue.length));
@@ -72,7 +78,7 @@ export function reveal(s: State, finish: () => void) {
   if (party) $('#slice').dataset.distance = '50+ pts inside the sphere';
 
   function tick(now: number) {
-    const elapsed = now - start;
+    const elapsed = (now - start) * playbackRate;
     const bonusTime = elapsed - bonusStart;
     const end = bonusTime - bonusDuration;
     if (end >= outro + 1450) return finish();
@@ -84,10 +90,11 @@ export function reveal(s: State, finish: () => void) {
     if (index < 0) t = clamp(elapsed / intro);
     if (bonus) t = clamp(bonusTime / 1550);
     if (!award && index >= 0) t = clamp(end / outro);
-    const move = clamp(t / (award ? 0.39 : 1));
+    const move = clamp(t / (award ? 0.34 : 1));
     const collection = bonus && pins.size ? { pins, time: bonusTime, combineAt } : null;
     const [x, y] = end >= outro ? [0, 0] : draw(index, move * move * (3 - 2 * move), elapsed / 1000, collection);
-    layer.style.opacity = String(index < 0 ? clamp(t * 5) : award ? 1 : clamp((1 - t) * 3));
+    if (party) layer.style.opacity = String(index < 0 ? clamp(t * 5) : award ? 1 : clamp((1 - t) * 3));
+    else layer.hidden = end >= outro;
 
     if (index !== current) {
       if (current >= 0) {
@@ -109,7 +116,9 @@ export function reveal(s: State, finish: () => void) {
         $('#status').textContent = award.name + (award.pass ? ' · Guess ' + award.pass : ' · Sayer bonus');
         $('#prompt').textContent =
           'points' in award
-            ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
+            ? party
+              ? (award.points !== award.amount ? 'Best · ' + award.previous + ' → ' : '') + award.points + ' pts'
+              : standardPoints[award.points!]
             : party
               ? pins.size + (pins.size === 1 ? ' player' : ' players') + ' at 50+ pts'
               : pins.size + (pins.size === 1 ? ' guess' : ' guesses') + ' in frame';
@@ -134,15 +143,17 @@ export function reveal(s: State, finish: () => void) {
       rankPlayers([...s.players].sort((a, b) => b.score - a.score).map((p) => rows.get(p.name)!));
     }
     if (award) {
-      const flight = collection ? clamp((end + 920) / 650) : clamp((t - 0.4) / 0.42);
-      const hit = collection ? clamp((end + 270) / 270) : clamp((t - 0.82) / 0.18);
-      const pop = collection ? clamp((bonusTime - combineAt) / 100) : clamp((t - 0.34) / 0.05);
+      const flight = collection ? clamp((end + 920) / 650) : clamp((t - 0.47) / 0.37);
+      const hit = collection ? clamp((end + 270) / 270) : clamp((t - 0.84) / 0.16);
+      const pop = collection ? clamp((bonusTime - combineAt) / 100) : clamp((t - 0.35) / 0.06);
       flyer.hidden = !pop || flight === 1;
       if (!flyer.hidden) {
         const rect = layer.getBoundingClientRect();
         const dest = destination.getBoundingClientRect();
         const px = mix(rect.left + x, dest.left + dest.width / 2, flight);
-        const py = mix(rect.top + y, dest.top + dest.height / 2, flight * flight) - 84 * Math.sin(Math.PI * flight);
+        const py =
+          mix(rect.top + y, dest.top + dest.height / 2, flight * flight) -
+          Math.min(84, rect.height * 0.18) * Math.sin(Math.PI * flight);
         const size = pop * (1.12 - 0.48 * flight + (collection ? 0.42 * (1 - flight) : 0));
         flyer.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%) scale(${size})`;
       }

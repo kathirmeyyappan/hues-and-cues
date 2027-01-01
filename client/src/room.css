@@ -172,16 +172,68 @@ canvas,
   outline: 3px solid var(--ink);
   border-color: var(--gold);
 }
+.standard {
+  container-type: inline-size;
+}
+.standard canvas {
+  width: round(nearest, 100%, 1px);
+  height: round(nearest, 100%, 1px);
+  image-rendering: pixelated;
+}
+.standard #markers {
+  overflow: clip;
+}
 .frame {
   background: transparent;
   border-radius: 0;
   width: 10%;
-  aspect-ratio: 1;
-  border: 3px solid #fff;
-  box-shadow:
-    0 0 0 3px var(--ink),
-    inset 0 0 0 2px var(--ink);
+  height: 18.75%;
+  border: clamp(1px, 0.3cqw, 3px) solid white;
+  outline: 1px solid var(--ink);
+  box-shadow: 0 0 0 100vmax #100c265e;
   pointer-events: none;
+}
+.standard .cursor,
+.standard .bullseye {
+  width: calc(100% / 30);
+  height: 6.25%;
+  min-width: 0;
+  border-radius: 0;
+  border-width: clamp(1px, 0.4cqw, 3px);
+  outline: 1px solid var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  transform: translate(-50%, -50%);
+}
+.standard .cursor.taken {
+  z-index: 2;
+  background: transparent;
+  box-shadow: none;
+}
+@container (width < 660px) {
+  .standard .pin {
+    width: 2.85%;
+    height: 5%;
+    border: none;
+    border-radius: 25%;
+    box-shadow: none;
+    text-shadow: none;
+    font-size: min(3.45cqw, 18px);
+    line-height: 0.8;
+    letter-spacing: -0.04em;
+  }
+  .standard .mine {
+    color: var(--gold);
+  }
+  .standard .pin.highlight {
+    outline-width: 1px;
+    transform: translate(-50%, -50%);
+  }
+}
+.standard .pin.exact {
+  color: var(--ink);
+  background: var(--gold);
+  border-color: var(--ink);
+  text-shadow: none;
 }
 #tools {
   margin: 20px 0 0;
@@ -547,16 +599,6 @@ aside {
   #map {
     aspect-ratio: 1.28;
   }
-  .frame,
-  .bullseye {
-    height: 18.75%;
-    aspect-ratio: auto;
-  }
-  .bullseye {
-    height: 6.25%;
-    min-width: 0;
-    border-width: 2px;
-  }
   .pin {
     width: 12px;
     font-size: 12px;
@@ -710,7 +752,7 @@ aside {
   color: var(--ink);
   background: var(--mint);
 }
-#game:has(#tools:not([hidden])) #say:has(#skip:not([hidden])) {
+#say:has(#skip:not([hidden])) {
   position: static;
   transform: none;
   width: 100%;
@@ -720,10 +762,7 @@ aside {
   border: none;
   box-shadow: none;
 }
-#say:has(#skip:not([hidden])) #choices:empty {
-  display: none;
-}
-#game:has(#tools:not([hidden])) #say:has(#skip:not([hidden])) h2 {
+#say:has(#skip:not([hidden])) h2 {
   display: none;
 }
 @media (max-width: 680px) {
@@ -740,7 +779,7 @@ aside {
   .views button {
     flex: 1;
   }
-  #game:has(#tools:not([hidden])) #say:has(#skip:not([hidden])) {
+  #say:has(#skip:not([hidden])) {
     grid-template-columns: 1fr;
   }
 }

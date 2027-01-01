@@ -1,4 +1,4 @@
-import { color, rgb } from './board';
+import { color, drawGrid, fitCanvas, rgb } from './board';
 import { type Point } from './state';
 
 type Vec = [number, number, number];
@@ -12,13 +12,7 @@ export type Spot = { pos: Vec; fill: string; seat: number };
 type Orbit = { yaw: number; pitch: number; zoom: number; radius: number; pick: Point | null; blocked: boolean };
 type Collection = { pins: ReadonlySet<Spot>; time: number; combineAt: number };
 
-export function scene(
-  canvas: HTMLCanvasElement,
-  board: HTMLCanvasElement,
-  answer: Point | null,
-  guesses: Spot[],
-  bonusRadius: number,
-) {
+export function scene(canvas: HTMLCanvasElement, answer: Point | null, guesses: Spot[], bonusRadius: number) {
   const ctx = canvas.getContext('2d')!;
   const party = answer?.length !== 2;
   const cube: Vec = [127.5, 127.5, 127.5];
@@ -66,7 +60,7 @@ export function scene(
   function camera(spot: Spot | null, yaw: number) {
     const pos = spot?.pos ?? target;
     const d = distance(pos, target);
-    const center = target.map((v, i) => mix(v, pos[i], party ? 0.58 : 0.76)) as Vec;
+    const center = party ? (target.map((v, i) => mix(v, pos[i], 0.58)) as Vec) : pos;
     if (party && d > 1) {
       const angle = Math.atan2(pos[2] - target[2], pos[0] - target[0]);
       yaw = angle + Math.round((yaw - angle) / Math.PI) * Math.PI;
@@ -93,13 +87,8 @@ export function scene(
       : [];
 
   return (index: number, progress: number, time: number, collection: Collection | null, orbit?: Orbit): Screen => {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight;
-    const scale = Math.min(devicePixelRatio, 2);
-    if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-    }
+    const scale = party ? Math.min(devicePixelRatio, 2) : devicePixelRatio;
+    const { w, h } = fitCanvas(canvas, scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     const prev = views[index + 1],
       next = views[index + 2];
@@ -115,8 +104,8 @@ export function scene(
       sinYaw = Math.sin(yaw),
       cosPitch = Math.cos(pitch),
       sinPitch = Math.sin(pitch);
-    const sx = (w / 30) * (16 / span),
-      syBoard = h / span;
+    const syBoard = h / span;
+    const sx = mix((w / 30) * (16 / span), syBoard, clamp((16 - span) / 8));
     const left = Math.min(0, Math.max(w - 30 * sx, w / 2 - center[0] * sx));
     const top = Math.min(0, Math.max(h - 16 * syBoard, h / 2 - center[1] * syBoard));
 
@@ -167,7 +156,8 @@ export function scene(
     const origin = project(target);
     const at = focus ? project(focus.pos) : origin;
     const pulse = 0.5 + 0.5 * Math.sin(time * 5);
-    const radius = Math.min(18, w / 28);
+    const cell = Math.min(sx, syBoard);
+    const radius = party ? Math.min(18, w / 28) : Math.min(18, cell * 0.34);
     if (party) {
       ctx.fillStyle = '#0c0920';
       ctx.fillRect(0, 0, w, h);
@@ -215,7 +205,7 @@ export function scene(
       }
       if (answer) halo(origin, radius * (5 + pulse), tint);
     } else {
-      ctx.drawImage(board, left, top, 30 * sx, 16 * syBoard);
+      drawGrid(ctx, left, top, sx, syBoard);
       const x = origin[0] - 1.5 * sx,
         y = origin[1] - 1.5 * syBoard;
       ctx.beginPath();
@@ -224,29 +214,30 @@ export function scene(
       ctx.fillStyle = '#100c265e';
       ctx.fill('evenodd');
       ctx.strokeStyle = ink;
-      ctx.lineWidth = 6;
+      const edge = Math.min(2.5, cell * 0.08);
+      ctx.lineWidth = edge * 2;
       ctx.strokeRect(x, y, 3 * sx, 3 * syBoard);
       ctx.strokeStyle = 'white';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = edge;
       ctx.strokeRect(x, y, 3 * sx, 3 * syBoard);
+      ctx.strokeStyle = gold;
+      ctx.strokeRect(origin[0] - sx / 2, origin[1] - syBoard / 2, sx, syBoard);
     }
 
-    if (answer) {
+    if (party && answer) {
       circle(origin, radius + 5 + 2 * pulse, tint, gold, 3);
       circle(origin, radius + 2, 'transparent', ink, 2);
-      if (party) {
-        const glint = ctx.createRadialGradient(
-          origin[0] - radius * 0.35,
-          origin[1] - radius * 0.45,
-          0,
-          ...origin,
-          radius + 2,
-        );
-        glint.addColorStop(0, '#ffffffee');
-        glint.addColorStop(0.48, 'transparent');
-        glint.addColorStop(1, '#130e364a');
-        circle(origin, radius + 2, glint);
-      }
+      const glint = ctx.createRadialGradient(
+        origin[0] - radius * 0.35,
+        origin[1] - radius * 0.45,
+        0,
+        ...origin,
+        radius + 2,
+      );
+      glint.addColorStop(0, '#ffffffee');
+      glint.addColorStop(0.48, 'transparent');
+      glint.addColorStop(1, '#130e364a');
+      circle(origin, radius + 2, glint);
     }
     function pin(g: Spot, p = project(g.pos), collecting = false) {
       const inRange = party && !!answer && distance(g.pos, target) <= bonusRadius;
@@ -267,22 +258,30 @@ export function scene(
         circle(p, 2, g.fill, stroke);
         p = label;
       }
-      if (collecting) circle(p, r + 6, 'transparent', stroke, 2);
-      circle(p, r + 1.5, ink, ink, 2);
-      circle(p, r, party ? g.fill : ink, stroke, 2);
-      ctx.font = Math.round(r * 1.55) + 'px VT323';
+      const exact = !party && g.pos[0] === target[0] && g.pos[1] === target[1];
+      if (party) {
+        if (collecting) circle(p, r + 6, 'transparent', stroke, 2);
+        circle(p, r + 1.5, ink, ink, 2);
+        circle(p, r, g.fill, stroke, 2);
+      } else {
+        circle(p, r, exact ? gold : ink, cell < 20 ? '' : stroke, 1.5);
+      }
+      ctx.font = Math.round(r * (party ? 1.55 : 1.9)) + 'px VT323';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3;
-      ctx.strokeText(String(g.seat), ...p);
-      ctx.fillStyle = 'white';
+      if (party) ctx.strokeText(String(g.seat), ...p);
+      ctx.fillStyle = exact ? ink : 'white';
       ctx.fillText(String(g.seat), ...p);
     }
     for (const g of guesses) if (g !== focus && !collection?.pins.has(g)) pin(g);
     if (focus) pin(focus);
     ctx.globalAlpha = 1;
-    if (focus) circle(at, radius * (1.4 + 0.18 * pulse), 'transparent', gold, 2);
+    if (focus) {
+      const ring = party ? radius * (1.4 + 0.18 * pulse) : radius * (1.16 + 0.08 * pulse);
+      circle(at, ring, 'transparent', gold, 2);
+    }
     if (orbit?.pick) {
       const draft = project(position(orbit.pick));
       circle(draft, radius, color(orbit.pick), ink, 4);
@@ -359,6 +358,25 @@ export function scene(
         ctx.globalAlpha = 1;
       }
       return [cx, cy];
+    }
+    if (focus && !party && progress === 1) {
+      const occupied = [origin, ...guesses.map((g) => project(g.pos))];
+      const step = Math.min(60, cell);
+      const margin = Math.min(42, Math.max(26, w * 0.04));
+      for (const d of [step, 2 * step, 3 * step]) {
+        for (const [dx, dy] of [
+          [0, -d],
+          [0, d],
+          [d, 0],
+          [-d, 0],
+        ]) {
+          const x = Math.max(margin, Math.min(w - margin, at[0] + dx));
+          const y = at[1] + dy;
+          if (y < 20 || y > h - 20) continue;
+          if (occupied.every(([u, v]) => Math.abs(x - u) > margin + radius || Math.abs(y - v) > 18 + radius))
+            return [x, y];
+        }
+      }
     }
     return at;
   };

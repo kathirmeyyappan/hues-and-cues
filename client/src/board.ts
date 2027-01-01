@@ -41,19 +41,56 @@ function conflictAt(p: Point) {
   });
 }
 
+const tiles = Array.from({ length: rows }, (_, y) => Array.from({ length: cols }, (_, x) => color([x, y])));
+
+export function fitCanvas(canvas: HTMLCanvasElement, scale = devicePixelRatio) {
+  const rect = canvas.getBoundingClientRect();
+  const pixel = (v: number) => Math.round(Math.round(v) * scale);
+  const w = pixel(rect.right) - pixel(rect.left);
+  const h = pixel(rect.bottom) - pixel(rect.top);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  return { w: w / scale, h: h / scale };
+}
+
+export function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  left = 0,
+  top = 0,
+  dx = ctx.canvas.width / devicePixelRatio / cols,
+  dy = ctx.canvas.height / devicePixelRatio / rows,
+) {
+  const gap = Math.max(1, Math.round(devicePixelRatio * 0.75));
+  const edge = (v: number) => Math.round(v * devicePixelRatio - gap / 2);
+  ctx.save();
+  ctx.resetTransform();
+  ctx.fillStyle = '#201637';
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let y = 0; y < rows; y++) {
+    const y0 = edge(top + y * dy) + gap;
+    const y1 = edge(top + (y + 1) * dy);
+    if (y1 <= 0 || y0 >= ctx.canvas.height) continue;
+    for (let x = 0; x < cols; x++) {
+      const x0 = edge(left + x * dx) + gap;
+      const x1 = edge(left + (x + 1) * dx);
+      if (x1 <= 0 || x0 >= ctx.canvas.width) continue;
+      ctx.fillStyle = tiles[y][x];
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+  }
+  ctx.restore();
+}
+
+new ResizeObserver(() => {
+  if (!party) paint();
+}).observe(canvas);
+
 const width = 720;
 const hues = Array.from({ length: width }, (_, i) => rgb(i / (width - 1), 0.5, 1).map((c) => c / 127.5 - 1));
 function paint() {
   if (!party) {
-    canvas.width = cols * 40;
-    canvas.height = rows * 40;
-    ctx.fillStyle = '#201637';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < rows; y++)
-      for (let x = 0; x < cols; x++) {
-        ctx.fillStyle = color([x, y]);
-        ctx.fillRect(x * 40 + 1, y * 40 + 1, 38, 38);
-      }
+    fitCanvas(canvas);
+    drawGrid(ctx);
     return;
   }
   const w = (canvas.width = width),
@@ -116,11 +153,14 @@ export function highlight(name: string | null) {
 function pins() {
   markers.replaceChildren();
   depth.replaceChildren();
+  const target = party || ['reveal', 'finished'].includes(state.phase) ? state.target : null;
+  if (target && !party) mark(target, 'frame');
   for (const g of state.guesses) {
     const el = mark(g.point, 'pin' + (g.name === state.you ? ' mine' : ''));
     el.textContent = String(numberOf(state, g.name));
     el.title = g.name + ' · Guess ' + g.pass + (party ? ' · ' + Math.round(g.point[2]! * 100) + '% saturation' : '');
     el.dataset.player = g.name;
+    if (!party && g.points === 3) el.classList.add('exact');
     if (party) {
       el.style.background = color(g.point);
       const dot = el.cloneNode(true) as HTMLElement;
@@ -129,10 +169,7 @@ function pins() {
       depth.append(dot);
     }
   }
-  if (state.target && (party || ['reveal', 'finished'].includes(state.phase))) {
-    if (!party) mark(state.target, 'frame');
-    mark(state.target, 'bullseye');
-  }
+  if (target && (party || !state.guesses.some((g) => g.points === 3))) mark(target, 'bullseye');
 }
 
 function render() {
@@ -152,6 +189,7 @@ export function board(s: State, enabled: boolean, onPick: typeof changed) {
   active = enabled;
   changed = onPick;
   party = s.settings.mode === 'party';
+  map.classList.toggle('standard', !party);
   map.classList.toggle('active', active);
   map.tabIndex = active ? 0 : -1;
   if (!active || reset) pick = null;
