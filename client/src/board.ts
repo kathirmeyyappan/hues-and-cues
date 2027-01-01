@@ -1,4 +1,5 @@
 import { $, input } from './ui';
+import { sound } from './sound';
 import { type Guess, type Point, type State, numberOf } from './state';
 
 const cols = 30,
@@ -226,9 +227,13 @@ function pins(locations: Center[][] = []) {
   if (cursor) markers.append(cursor);
 }
 
-function render() {
+let blocked = false;
+function render(select = false) {
   markers.querySelector('.cursor')?.remove();
   const conflict = pick ? conflictAt(pick) : undefined;
+  if (conflict && (!blocked || select)) sound.blocked();
+  else if (select && !conflict) sound.place();
+  blocked = !!conflict;
   if (active && pick) mark(pick, 'cursor' + (conflict ? ' taken' : ''));
   const [x, y] = pick ?? state.target ?? [0.55, 0.5];
   sat.style.background = 'linear-gradient(to right,' + color([x, y, 0]) + ',' + color([x, y, 1]) + ')';
@@ -263,7 +268,7 @@ function drag(e: PointerEvent) {
   pick = party
     ? [x, 1 - y, saturation]
     : [Math.min(cols - 1, Math.floor(x * cols)), Math.min(rows - 1, Math.floor(y * rows))];
-  render();
+  render(e.type === 'pointerdown');
 }
 map.onpointerdown = (e) => {
   if (!active || !e.isPrimary || e.button !== 0) return;
@@ -288,9 +293,12 @@ map.onkeydown = (e) => {
   pick = party
     ? [bump(x + dx / 360), bump(y - dy / 200), saturation]
     : [bump(x + dx, cols - 1), bump(y + dy, rows - 1)];
-  render();
+  render(!e.repeat);
 };
 let frame = 0;
+sat.onchange = () => {
+  if (active && pick && !blocked) sound.place();
+};
 sat.oninput = () => {
   saturation = +sat.value / 1000;
   if (active && pick) pick = [pick[0], pick[1], saturation];

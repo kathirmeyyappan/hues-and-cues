@@ -1,5 +1,6 @@
 import { $, button } from './ui';
 import { color } from './board';
+import { sound } from './sound';
 import { clamp, distance, mix, position, scene } from './scene';
 import { numberOf, signed, voteTally, type State } from './state';
 
@@ -62,6 +63,7 @@ export function reveal(s: State, finish: () => void) {
   const start = performance.now();
   let frame = 0,
     current = -1,
+    landed = -1,
     ranked = false;
   let row: HTMLElement, score: HTMLElement, destination: HTMLElement;
 
@@ -141,6 +143,7 @@ export function reveal(s: State, finish: () => void) {
     }
     if (end >= outro + 300 && !ranked) {
       ranked = true;
+      sound.standings(s.phase === 'finished');
       rankPlayers([...s.players].sort((a, b) => b.score - a.score).map((p) => rows.get(p.name)!));
     }
     if (award) {
@@ -159,6 +162,10 @@ export function reveal(s: State, finish: () => void) {
         flyer.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%) scale(${size})`;
       }
       if (hit > 0) {
+        if (landed !== index) {
+          landed = index;
+          sound.score(award.amount);
+        }
         score.textContent = String(award.after - Math.round(award.amount * (1 - hit) ** 2));
         destination.style.transform = 'scale(' + (1 + Math.sin(Math.PI * hit) * 0.28) + ')';
       }

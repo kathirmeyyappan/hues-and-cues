@@ -2,7 +2,7 @@ import { $, button, input } from './ui';
 import { board, color, highlight, preview } from './board';
 import { type State, type Point, numberOf, signed, voteTally } from './state';
 import { reveal } from './reveal';
-import { turnAlert } from './sound';
+import { sound } from './sound';
 import { setView, resetSpace, showSpace } from './space';
 import './room.css';
 
@@ -34,10 +34,15 @@ button('share').onclick = button('invite').onclick = async () => {
     prompt('Invite link', home.href);
   }
 };
+let lastTick = 6;
 function tick() {
   const left = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
   $('#clock').textContent = deadline ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : '';
   $('#clock').classList.toggle('low', left <= 10);
+  if (left > 0 && left < lastTick && !task.hidden && socket.readyState === WebSocket.OPEN) {
+    lastTick = left;
+    sound.tick(left === 1);
+  }
 }
 setInterval(tick, 200);
 
@@ -58,8 +63,12 @@ function connect() {
       $('#game').hidden = true;
       return toast(data.fatal + ' Use Home to rejoin.', true);
     }
-    if (data.error) return toast(data.error);
+    if (data.error) {
+      sound.blocked();
+      return toast(data.error);
+    }
     if (!state || data.step !== state.step || notice.textContent === 'Reconnecting…') toast('');
+    deadline = data.remaining ? performance.now() + data.remaining * 1000 : 0;
     show(data);
   };
   socket.onclose = (e) => {
@@ -235,8 +244,6 @@ function show(s: State) {
     return 'Waiting for ' + left.length + (verb === 'vote' ? ' votes' : ' guesses');
   }
   const winners = scores(s, publicTarget, animate);
-  deadline = s.remaining ? performance.now() + s.remaining * 1000 : 0;
-  tick();
   $('#game').hidden = false;
   $('#code').textContent = $('#lobby h2').textContent = room;
   $('#mode').textContent = settings.mode;
@@ -254,6 +261,7 @@ function show(s: State) {
   const hadTask = !task.hidden;
   task.hidden = say.hidden && !needsVote && !active && !canStart && !canAdvance;
   if (next) {
+    lastTick = 6;
     const encore = own && phase === 'encore';
     $('.play').classList.toggle('encore', encore);
     $(encore ? '#encore' : '.headline').prepend(task);
@@ -262,6 +270,7 @@ function show(s: State) {
     else $('.headline').append($('#hints'));
     if (!say.hidden) compose(s);
   }
+  tick();
   $('#hints').textContent = voting || s.rejected ? hints.at(-1)! : hints.join('  ·  ');
   const status = $('#status'),
     prompt = $('#prompt'),
@@ -403,9 +412,24 @@ function show(s: State) {
     offer('Confirm', () => send('guess', { point }));
     action.disabled = !point || !!conflict;
   });
+  if (next && phase === 'invalid') sound.blocked();
+  if (previous && next && publicTarget) {
+    if (s.rejected) {
+      if (!animate) sound.penalty();
+    } else if (!s.target) sound.blocked();
+    else if (!animate && phase === 'finished') sound.standings(true);
+    else sound.reveal();
+  }
   if (!task.hidden && (next || !hadTask)) {
-    if (deadline) turnAlert(own);
+    if (deadline) sound.turn(own);
     if (task.getBoundingClientRect().top < 0) task.scrollIntoView({ block: 'start' });
+  } else if (
+    previous?.phase === 'guess' &&
+    !publicTarget &&
+    guesses.length > previous.guesses.length &&
+    guesses.at(-1)?.name !== you
+  ) {
+    sound.lock();
   }
   if (animate) stopReveal = reveal(s, finishReveal);
 }
