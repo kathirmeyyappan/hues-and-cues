@@ -232,6 +232,7 @@ function show(s: State) {
     preferRGB = own;
     resetSpace(own);
   }
+  if (next && phase === 'guess' && hints.length === 1 && you && !own) preferRGB = false;
   const rgb = setView(s, preferRGB, animate);
   const mine = guesses.find((g) => g.name === you && g.pass === hints.length);
   const active = phase === 'guess' && !!you && !own && !mine;
