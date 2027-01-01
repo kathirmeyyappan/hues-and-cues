@@ -16,7 +16,7 @@ export type State = {
   hints: string[];
   rejected: boolean;
   vote: boolean | null;
-  voted: number;
+  voters: string[];
   invalidVotes: number;
   choices: Point[];
   target: Point | null;
@@ -27,3 +27,5 @@ export type State = {
 export const numberOf = (s: State, name: string) => s.players.findIndex((p) => p.name === name) + 1;
 
 export const signed = (amount: number) => (amount < 0 ? '' : '+') + amount;
+
+export const voteTally = (s: State) => Math.min(s.invalidVotes, 2) + '/2 voted invalid';

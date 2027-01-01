@@ -87,6 +87,26 @@ new ResizeObserver(() => {
 
 const width = 720;
 const hues = Array.from({ length: width }, (_, i) => rgb(i / (width - 1), 0.5, 1).map((c) => c / 127.5 - 1));
+type Center = [number, number];
+
+function centers({ counts, sums }: { counts: Uint16Array; sums: Uint32Array }): Center[] {
+  const result: Center[] = [];
+  // A lock that crosses the hue seam has a visible piece at each edge.
+  for (let x = 0; x < width; x++) {
+    if (!counts[x]) continue;
+    let total = 0,
+      weighted = 0;
+    while (counts[x]) {
+      total += counts[x];
+      weighted += x * counts[x];
+      x++;
+    }
+    const mid = Math.round(weighted / total);
+    result.push([mid / (width - 1), sums[mid] / counts[mid] / (canvas.height - 1)]);
+  }
+  return result;
+}
+
 function paint() {
   if (!party) {
     fitCanvas(canvas);
@@ -97,7 +117,11 @@ function paint() {
     h = (canvas.height = 384);
   const img = ctx.createImageData(w, h);
   const locked = ['guess', 'encore'].includes(state.phase)
-    ? state.guesses.map((g) => rgb(...(g.point as [number, number, number])))
+    ? state.guesses.map((g) => ({
+        pos: rgb(...(g.point as [number, number, number])),
+        counts: new Uint16Array(w),
+        sums: new Uint32Array(w),
+      }))
     : [];
   const target = state.target?.length === 3 ? rgb(...state.target) : null;
   const feather = 2.5;
@@ -112,9 +136,18 @@ function paint() {
       g = base + intensity * c[1],
       b = base + intensity * c[2];
     let nearest = outerSquared;
-    for (const p of locked) {
+    let owner;
+    for (const lock of locked) {
+      const p = lock.pos;
       const d = (r - p[0]) ** 2 + (g - p[1]) ** 2 + (b - p[2]) ** 2;
-      nearest = Math.min(nearest, d);
+      if (d < nearest) {
+        nearest = d;
+        owner = lock;
+      }
+    }
+    if (owner && nearest < state.radius ** 2) {
+      owner.counts[i % w]++;
+      owner.sums[i % w] += Math.floor(i / w);
     }
     let shade = 1;
     if (nearest < outerSquared) {
@@ -130,6 +163,7 @@ function paint() {
     img.data[4 * i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
+  return locked.map(centers);
 }
 
 const pct = (x: number) => 100 * x + '%';
@@ -150,12 +184,13 @@ export function highlight(name: string | null) {
   }
 }
 
-function pins() {
+function pins(locations: Center[][] = []) {
+  const cursor = markers.querySelector('.cursor');
   markers.replaceChildren();
   depth.replaceChildren();
   const target = party || ['reveal', 'finished'].includes(state.phase) ? state.target : null;
   if (target && !party) mark(target, 'frame');
-  for (const g of state.guesses) {
+  for (const [i, g] of state.guesses.entries()) {
     const el = mark(g.point, 'pin' + (g.name === state.you ? ' mine' : ''));
     el.textContent = String(numberOf(state, g.name));
     el.title = g.name + ' · Guess ' + g.pass + (party ? ' · ' + Math.round(g.point[2]! * 100) + '% saturation' : '');
@@ -167,9 +202,16 @@ function pins() {
       dot.style.left = pct(g.point[2]!);
       dot.style.top = '50%';
       depth.append(dot);
+      locations[i]?.forEach(([x, y], part) => {
+        const pin = part ? (el.cloneNode(true) as HTMLElement) : el;
+        pin.style.left = pct(x);
+        pin.style.top = pct(y);
+        if (part) markers.append(pin);
+      });
     }
   }
   if (target && (party || !state.guesses.some((g) => g.points === 3))) mark(target, 'bullseye');
+  if (cursor) markers.append(cursor);
 }
 
 function render() {
@@ -197,10 +239,7 @@ export function board(s: State, enabled: boolean, onPick: typeof changed) {
     saturation = s.target?.[2] ?? 0.78;
     sat.value = String(saturation * 1000);
   }
-  if (repaint) {
-    paint();
-    pins();
-  }
+  if (repaint) pins(paint());
   render();
 }
 
@@ -245,5 +284,5 @@ sat.oninput = () => {
   if (active && pick) pick = [pick[0], pick[1], saturation];
   render();
   cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(paint);
+  frame = requestAnimationFrame(() => pins(paint()));
 };

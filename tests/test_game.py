@@ -172,6 +172,7 @@ class Rules(unittest.TestCase):
         for who in ["C", None]:
             view = g.view(who)
             self.assertEqual(view["invalidVotes"], 1)
+            self.assertEqual(view["voters"], ["B"])
             self.assertIsNone(view["vote"])
             self.assertIsNone(view["target"])
         with self.assertRaisesRegex(ValueError, "Already"):
@@ -218,10 +219,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.view(None)["invalidVotes"], 0)
         self.do("A", "vote", valid=False)
         self.assertEqual(g.view("B")["invalidVotes"], 1)
+        self.assertEqual(g.view(None)["voters"], ["A", "D"])
         self.do("C", "vote", valid=False)
         self.assertEqual(g.phase, "invalid")
         for who in [None, *g.players]:
             self.assertEqual(g.view(who)["invalidVotes"], 2)
+            self.assertEqual(g.view(who)["voters"], ["A", "C", "D"])
         self.assertGreater(g.view(None)["remaining"], 0)
         self.assertTrue(all(p.score == p.gained == 0 for p in g.players.values()))
         with self.assertRaises(ValueError):
@@ -250,6 +253,7 @@ class Rules(unittest.TestCase):
         g.advance()
         self.do("A", "hint", text="Deep sea")
         self.assertEqual(g.view("B")["invalidVotes"], 0)
+        self.assertEqual(g.view(None)["voters"], [])
         self.do("C", "vote", valid=False)
         self.assertEqual(g.phase, "vote")
         self.do("B", "vote", valid=False)

@@ -228,7 +228,7 @@ class Game:
             "hints": self.hints,
             "rejected": self.rejected,
             "vote": self.votes.get(name),
-            "voted": len(self.votes),
+            "voters": [player for player in self.players if player in self.votes],
             "invalidVotes": self.invalid_votes,
             "choices": self.choices if own and self.phase == "choose" else [],
             "target": self.target if public or own else None,
