@@ -189,13 +189,15 @@ function pins(locations: Center[][] = []) {
   markers.replaceChildren();
   depth.replaceChildren();
   const target = party || ['reveal', 'finished'].includes(state.phase) ? state.target : null;
-  if (target && !party) mark(target, 'frame');
+  if (target && !party) {
+    mark(target, 'guide');
+    mark(target, 'frame');
+  }
   for (const [i, g] of state.guesses.entries()) {
     const el = mark(g.point, 'pin' + (g.name === state.you ? ' mine' : ''));
     el.textContent = String(numberOf(state, g.name));
     el.title = g.name + ' · Guess ' + g.pass + (party ? ' · ' + Math.round(g.point[2]! * 100) + '% saturation' : '');
     el.dataset.player = g.name;
-    if (!party && g.points === 3) el.classList.add('exact');
     if (party) {
       el.style.background = color(g.point);
       const dot = el.cloneNode(true) as HTMLElement;
@@ -210,7 +212,7 @@ function pins(locations: Center[][] = []) {
       });
     }
   }
-  if (target && (party || !state.guesses.some((g) => g.points === 3))) mark(target, 'bullseye');
+  if (target && party) mark(target, 'bullseye');
   if (cursor) markers.append(cursor);
 }
 

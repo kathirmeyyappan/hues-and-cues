@@ -192,18 +192,26 @@ canvas,
 .standard #markers {
   overflow: clip;
 }
+.guide,
 .frame {
   background: transparent;
   border-radius: 0;
+  pointer-events: none;
+}
+.guide {
+  width: calc(100% / 6);
+  height: 31.25%;
+  border: clamp(1px, 0.15cqw, 2px) dashed #ffffffa6;
+  box-shadow: 0 0 0 100vmax #100c2640;
+}
+.frame {
   width: 10%;
   height: 18.75%;
   border: clamp(1px, 0.3cqw, 3px) solid white;
   outline: 1px solid var(--ink);
-  box-shadow: 0 0 0 100vmax #100c265e;
-  pointer-events: none;
+  box-shadow: none;
 }
-.standard .cursor,
-.standard .bullseye {
+.standard .cursor {
   width: calc(100% / 30);
   height: 6.25%;
   min-width: 0;
@@ -237,12 +245,6 @@ canvas,
     outline-width: 1px;
     transform: translate(-50%, -50%);
   }
-}
-.standard .pin.exact {
-  color: var(--ink);
-  background: var(--gold);
-  border-color: var(--ink);
-  text-shadow: none;
 }
 #tools {
   margin: 20px 0 0;

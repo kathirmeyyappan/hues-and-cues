@@ -4,7 +4,7 @@ import { clamp, distance, mix, position, scene } from './scene';
 import { numberOf, signed, voteTally, type State } from './state';
 
 const playbackRate = 0.8;
-const standardPoints = ['Outside · 0 pts', 'Just outside · 1 pt', 'In frame · 2 pts', 'Exact match · 3 pts'];
+const standardPoints = ['Outside · 0 pts', 'Outer ring · 1 pt', 'Neighbor · 2 pts', 'Exact match · 3 pts'];
 
 function awards(s: State) {
   const party = s.settings.mode === 'party';
