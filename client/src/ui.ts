@@ -13,7 +13,7 @@ dialog.innerHTML = `
 <h2>How to play</h2>
 <p>Gather at least two players. Observers can host and watch without taking turns.</p>
 <h3>Your turn to pick</h3>
-<p>Pick one of four colors and give a one-word cue in 60 seconds. Avoid basic color names, coordinates and pointing. Your selection is highlighted on your map. Only you can see it until reveal.</p>
+<p>Pick one of four colors and give a one-word cue in 60 seconds. Avoid basic color names, map positions and objects in the room. Your selection is highlighted on your map. Only you can see it until reveal.</p>
 <h3>Vote on each cue</h3>
 <p>Basic color names and position words are blocked before submission. Guessers have up to 15 seconds to vote on each cue. Badges light up as players vote. Everyone sees the invalid vote count until all guessers have voted or time runs out. Two or more invalid votes skip the turn and cancel any first guesses. The sayer loses 1 point in Standard mode or 50 points in Party mode. Scores can go below zero. With fewer than two invalid votes, guessing begins.</p>
 <h3>Your turn to guess</h3>
