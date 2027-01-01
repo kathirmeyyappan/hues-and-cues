@@ -321,21 +321,27 @@ function show(s: State) {
       status.textContent = own ? 'First cue' : 'Waiting for ' + sayer + ' to decide';
       prompt.textContent = own ? 'Your target  ·  ' + progress : 'The color picker can send cue 2 or reveal now.';
       break;
-    default:
+    default: {
       if (animate) break;
-      status.textContent =
-        phase === 'finished'
-          ? winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!')
-          : s.rejected
-            ? 'Hint invalid'
-            : 'Color revealed';
-      prompt.textContent = s.rejected
-        ? sayer + ' lost ' + penalty + ' · Turn skipped'
-        : s.target
-          ? 'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts'
-          : 'Time ran out. No points this turn.';
+      if (s.rejected) {
+        status.textContent = 'Hint invalid';
+        prompt.textContent = sayer + ' lost ' + penalty + ' · Turn skipped';
+      } else if (!s.target) {
+        const timeout = (own ? 'You' : sayer) + ' ran out of time';
+        status.textContent = timeout;
+        prompt.textContent =
+          phase === 'finished'
+            ? timeout + ' before sending the first cue. No points this turn.'
+            : 'No first cue submitted. No points this turn.';
+      } else {
+        status.textContent = 'Color revealed';
+        prompt.textContent =
+          'Target  ·  ' + sayer + ' earned ' + players.find((p) => p.name === sayer)!.gained + ' pts';
+      }
+      if (phase === 'finished') status.textContent = winners.join(' & ') + (winners.length === 1 ? ' wins!' : ' tie!');
       if (s.hosting) phase === 'finished' ? offer('Play again', 'replay') : offer('Next turn', 'next');
       else if (phase === 'reveal' && !s.rejected) prompt.textContent += '  ·  Waiting for the next turn';
+    }
   }
   board(s, active, (point, conflict) => {
     prompt.classList.toggle('warning', !!conflict);
