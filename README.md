@@ -2,12 +2,13 @@
 
 A simultaneous multiplayer color guessing game for 2–16 players and observers. One player gives a cue. Everyone else finds the color. The same room, turn order and timer drive both modes.
 
-<p>
-  <img alt="Home screen" src="screenshots/home.png" width="49%">
-  <img alt="Hard reveal" src="screenshots/hard-tv.png" width="49%">
-  <img alt="Standard reveal" src="screenshots/standard-tv.png" width="49%">
-  <img alt="Choosing a cue on a phone" src="screenshots/standard-say-phone.png" width="13%">
-  <img alt="Guessing on a phone" src="screenshots/hard-phone.png" width="13%">
+<p align="center">
+  <img src="screenshots/home.png" width="49%" alt="Creating a room in Hard mode">
+  <img src="screenshots/standard-picker.png" width="49%" alt="Picking a Standard color and entering Ocean as the first cue"><br>
+  <img src="screenshots/vote.png" width="49%" alt="Voting on whether Ocean follows the rules">
+  <img src="screenshots/standard-tv.png" width="49%" alt="Standard scores and guesses around the Ocean target"><br>
+  <img src="screenshots/hard-tv.png" width="49%" alt="Hard mode guesses for Lime on the HSL map">
+  <img src="screenshots/hard-rgb.png" width="49%" alt="The same guesses inside the 50-point sphere in 3D RGB space">
 </p>
 
 ## Play locally
